@@ -43,6 +43,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -346,6 +347,10 @@ public final class Play {
         // is encountered.  It is used by the reporter thread to
         // report underflows.
         final AtomicLong underflows = new AtomicLong();
+
+        // Error messages to be printed by the reporter thread.
+        private final LinkedBlockingQueue<String> errors =
+            new LinkedBlockingQueue<>();
     }
 
     private record PlaylistEntry(URL url, double playlistSecondsOffset,
@@ -562,17 +567,29 @@ public final class Play {
             long lastSeconds = -1;
             long lastUnderflows = 0;
 
+            LinkedBlockingQueue<String> errors = global.errors;
+
             // Local cache of global.playlist, to avoid volatile
             // reads.
             Playlist playlist = null;
 
             while (true) {
-                try {
-                    // Hopefully a 100 ms delay results in fairly
-                    // smooth updates.
-                    Thread.sleep(100);
-                } catch (InterruptedException e) {
-                    break;
+                {
+                    String error;
+                    try {
+                        // Hopefully a 100 ms delay results in fairly
+                        // smooth updates.
+                        error = errors.poll(100, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                    if (error != null) {
+                        capabilities.clearLine();
+                        synchronized (System.out) {
+                            System.out.print("error: ");
+                            System.out.println(error);
+                        }
+                    }
                 }
 
                 {
@@ -814,6 +831,10 @@ public final class Play {
                         // Only this thread is writing to global.totalSeconds,
                         // so no synchronization is needed.
                         global.totalSeconds += length;
+                    } catch (FlacException e) {
+                        global.errors.add(
+                            url.toString() + ": unrecognized file format");
+                        continue;
                     } finally {
                         conn.getInputStream().close();
                     }
