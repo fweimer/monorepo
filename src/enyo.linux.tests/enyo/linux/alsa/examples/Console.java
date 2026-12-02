@@ -97,13 +97,11 @@ final class Console {
 
     private void serialize(CharSequence s) {
         var src = CharBuffer.wrap(s);
-        int startPos = buffer.position();
         while (true) {
             var result = encoder.encode(src, buffer, true);
             if (result == CoderResult.UNDERFLOW)
                 break;
             assert result ==CoderResult.OVERFLOW;
-            buffer.position(startPos);
             grow();
         }
     }
