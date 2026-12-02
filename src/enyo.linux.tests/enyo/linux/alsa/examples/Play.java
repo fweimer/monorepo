@@ -43,6 +43,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public final class Play {
@@ -839,17 +841,23 @@ public final class Play {
                         continue;
 
                     sb.delete(0, sb.length());
+                    boolean escaped = false;
                     while (true) {
                         b = in.read();
                         if (b < 0)
                             break OUTER;
                         if (b == '"')
                             break;
+                        if (b == '&')
+                            escaped = true;
                         // We assume that paths are just ASCII, with
                         // %-encoded URLs.
                         sb.append((char) b);
                     }
                     var href = sb.toString();
+                    if (escaped)
+                        href = RE_ENTITY.matcher(href).replaceAll(
+                            DiscoveryThread::unescape);
                     if (!href.startsWith("?")
                         && !href.startsWith("/")
                         && !href.isEmpty())
@@ -892,6 +900,30 @@ public final class Play {
                     // Treat as non-directory.
                 }
             return null;
+        }
+
+        private static final Pattern RE_ENTITY =
+            Pattern.compile("&[#a-z0-9]+;");
+
+        private static String unescape(MatchResult m) {
+            String entity = m.group();
+            return switch (entity) {
+            case "&amp;" -> "&";
+            case "&apos;" -> "'";
+            case "&gt;" -> ">";
+            case "&lt;" -> "<";
+            case "&quot;" -> "\"";
+            default -> entity.startsWith("&#x")
+                ? unescapeNumeric(entity, 3, 16)
+                : unescapeNumeric(entity, 2, 10);
+            };
+        }
+
+        private static String unescapeNumeric(
+            String entity, int start, int base) {
+            return Character.toString(
+                Integer.parseInt(
+                    entity.substring(start, entity.length() - 1), base));
         }
     }
 }
