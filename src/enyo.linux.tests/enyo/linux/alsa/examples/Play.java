@@ -2,8 +2,6 @@ package enyo.linux.alsa.examples;
 
 import enyo.io.BufferInput;
 import enyo.io.function.IOFunction;
-import enyo.io.terminfo.TermFile;
-import enyo.io.terminfo.UntypedStringCapability;
 import enyo.linux.alsa.PCM;
 import enyo.linux.alsa.SoundException;
 import enyo.linux.alsa.UnderflowException;
@@ -537,7 +535,8 @@ public final class Play {
     private static final class ReporterThread extends Thread {
         private final Global global;
         private final PlayerThread player;
-        private final Capabilities capabilities = new Capabilities();
+
+        private final Console console = new Console();
 
         // The queue item from the previous loop iteration.  Used to
         // skip updates if there are no changes.
@@ -573,6 +572,7 @@ public final class Play {
             // reads.
             Playlist playlist = null;
 
+
             while (true) {
                 {
                     String error;
@@ -584,21 +584,15 @@ public final class Play {
                         break;
                     }
                     if (error != null) {
-                        capabilities.clearLine();
-                        synchronized (System.out) {
-                            System.out.print("error: ");
-                            System.out.println(error);
-                        }
+                        console.writeMessage("error: " + error);
+                        lastSeconds = -1; // Trigger timestamp update.
                     }
                 }
 
                 {
                     long newUnderflows = global.underflows.get();
                     if (newUnderflows != lastUnderflows) {
-                        capabilities.clearLine();
-                        synchronized (System.out) {
-                            System.out.println("warning: underflow detected");
-                        }
+                        console.writeMessage("warning: underflow detected");
                         lastUnderflows = newUnderflows;
                         lastSeconds = -1; // Trigger timestamp update.
                     }
@@ -606,9 +600,7 @@ public final class Play {
 
                 SampleData current = player.current;
                 if (current == null) {
-                    synchronized (System.out) {
-                        capabilities.clearLine();
-                    }
+                    console.clearLine();
                     last = null;
                     continue;
                 }
@@ -626,26 +618,23 @@ public final class Play {
                 // Obtain a snapshot, so that the numbers are consistent.
                 double totalSeconds0 = global.totalSeconds;
 
-                if (capabilities.supported()
-                    && checkForTimeChange(current, totalSeconds0))
-                    synchronized (System.out) {
-                        capabilities.clearLine();
-                        stringBuilder.delete(0, stringBuilder.length());
-                        appendMS(currentSeconds);
-                        stringBuilder.append(" of ");
-                        appendMS(totalSeconds);
-                        stringBuilder.append(" (");
-                        appendMS(remainingSeconds);
-                        stringBuilder.append("), total: ");
-                        appendMS(fullCurrentSeconds);
-                        stringBuilder.append(" of ");
-                        appendMS(fullTotalSeconds);
-                        stringBuilder.append(" (");
-                        appendMS(fullRemainingSeconds);
-                        stringBuilder.append(')');
-                        System.out.append(stringBuilder);
-                        System.out.flush();
-                    }
+                if (console.supportsProgress()
+                    && checkForTimeChange(current, totalSeconds0)) {
+                    stringBuilder.delete(0, stringBuilder.length());
+                    appendMS(currentSeconds);
+                    stringBuilder.append(" of ");
+                    appendMS(totalSeconds);
+                    stringBuilder.append(" (");
+                    appendMS(remainingSeconds);
+                    stringBuilder.append("), total: ");
+                    appendMS(fullCurrentSeconds);
+                    stringBuilder.append(" of ");
+                    appendMS(fullTotalSeconds);
+                    stringBuilder.append(" (");
+                    appendMS(fullRemainingSeconds);
+                    stringBuilder.append(')');
+                    console.writeProgress(stringBuilder);
+                }
 
                 // Try to obtain the global playlist object.
                 if (playlist == null)
@@ -658,24 +647,18 @@ public final class Play {
 
                 last = current;
             }
-            synchronized (System.out) {
-                capabilities.clearLine();
-            }
+            console.clearLine();
         }
 
         // Writes the new path to System.out.  This message is not
         // overwritten by subsequent timestamp updates.
         private void outputNewPath(SampleData current) {
-            synchronized (System.out) {
-                capabilities.clearLine();
-
-                abbreviatedURL(current).ifPresentOrElse(
-                    shortened -> System.out.format("info: %s/%s%n",
-                        pathPlaceholder(), shortened),
-                    () -> System.out.format(
-                        "info: %s%n", current.entry.url()));
-                System.out.flush();
-            }
+            String msg = abbreviatedURL(current).map(
+                shortened -> String.format("info: %s/%s",
+                    pathPlaceholder(), shortened))
+                .orElseGet(() -> String.format(
+                        "info: %s", current.entry.url()));
+            console.writeMessage(msg);
         }
 
         // Returns the URL spec for abbreviation, or null if it is not
@@ -758,35 +741,6 @@ public final class Play {
             if (seconds < 10)
                 stringBuilder.append('0');
             stringBuilder.append(seconds);
-        }
-    }
-
-    /**
-     * Cached terminal capabilities.
-     */
-    private static final class Capabilities {
-        private final byte[] carriageReturn;
-        private final byte[] clearToEOL;
-
-        Capabilities() {
-            TermFile term = TermFile.current();
-            carriageReturn = term.get(UntypedStringCapability.CARRIAGE_RETURN);
-            clearToEOL = term.get(UntypedStringCapability.CLR_EOL);
-        }
-
-        boolean supported() {
-            return carriageReturn != null && clearToEOL != null;
-        }
-
-        void clearLine() {
-            if (!supported())
-                return;
-            try {
-                System.out.write(carriageReturn);
-                System.out.write(clearToEOL);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
         }
     }
 
