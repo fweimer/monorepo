@@ -662,7 +662,7 @@ public final class Play {
         }
 
         // Returns the URL spec for abbreviation, or null if it is not
-        // availab.e
+        // available.
         private static String getAbbreviatedSpec(URL url) {
             String path = url.getPath();
             int slash = path.lastIndexOf('/');
@@ -679,8 +679,10 @@ public final class Play {
         private Optional<String> abbreviatedURL(SampleData current) {
             String spec = getAbbreviatedSpec(current.entry.url());
             try {
+                // Prepent "./" to avoid interpreting file names containing
+                // ':' as having a schema component.
                 if (last != null && spec != null
-                    && last.entry.url().toURI().resolve(spec).toURL()
+                    && last.entry.url().toURI().resolve("./" + spec).toURL()
                     .equals(current.entry.url()))
                     return Optional.of(spec);
             } catch (URISyntaxException | MalformedURLException e) {
