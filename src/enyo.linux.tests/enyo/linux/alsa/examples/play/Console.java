@@ -1,4 +1,4 @@
-package enyo.linux.alsa.examples;
+package enyo.linux.alsa.examples.play;
 
 import enyo.linux.Descriptor;
 import enyo.io.terminfo.TermFile;

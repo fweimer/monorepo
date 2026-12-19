@@ -1,4 +1,4 @@
-package enyo.linux.alsa.examples;
+package enyo.linux.alsa.examples.play;
 
 import java.io.IOException;
 import java.nio.file.Files;

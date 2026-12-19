@@ -1,4 +1,4 @@
-package enyo.linux.alsa.examples;
+package enyo.linux.alsa.examples.play;
 
 import enyo.sound.pcm.FrameFormat;
 import enyo.sound.pcm.PCMFormat;
