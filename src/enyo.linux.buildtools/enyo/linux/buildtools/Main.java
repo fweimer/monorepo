@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -51,16 +52,16 @@ public final class Main {
             if (options.listUncommonErrno())
                 listUncommonMacros(linuxData,
                     "#include <linux/errno.h>",
-                    Pattern.compile("^E[A-Z0-9]"));
+                    Pattern.compile("E[A-Z0-9]"));
             if (options.updateSyscalls)
                 updateSyscalls(linuxData);
             if (options.updateMacroClasses()) {
                 writeMacroClass(linuxData, "enyo.linux.Errno", true,
                     "#include <linux/errno.h>",
-                    Pattern.compile("^E[A-Z0-9]"));
+                    Pattern.compile("E[A-Z0-9].*"));
                 writeMacroClass(linuxData, "enyo.linux.Fcntl", false,
                     "#include <linux/fcntl.h>",
-                    Pattern.compile("^(__)?([OF]|AT)_[A-Z0-9]"));
+                    Pattern.compile("(__)?([OF]|AT)_[A-Z0-9].*"));
                 writeMacroClass(linuxData, "enyo.linux.IoctlConstants", false,
                     """
                     #include <linux/ioctl.h>
@@ -68,17 +69,27 @@ public final class Main {
                     #include <linux/serial.h>
                     #include <linux/termios.h>
                     """,
-                    Pattern.compile("^(_*IO[_A-Z0-9]|TC|TIO|NCCS)"),
-                    Set.of("TCGETS2", "TCSETS2", "TCSETSW2", "TCSETSF2"));
+                    Pattern.compile("(_*IO[_A-Z0-9]|TIO)"));
+                writeMacroClass(linuxData, "enyo.linux.TermiosConstants", false,
+                    """
+                    #include <linux/types.h>
+                    #include <asm/ioctls.h>
+                    #include <linux/termios.h>
+                    """,
+                    Pattern.compile("[A-Z]"),
+                    Pattern.compile("[FT]IO"),
+                    Set.of(
+                        // PowerPC only has TCGETS etc.
+                        "TCGETS2", "TCSETS2", "TCSETSW2", "TCSETSF2"));
                 writeMacroClass(linuxData, "enyo.linux.alsa.Constants", false,
                     """
                     #include <linux/ioctl.h>
                     #include <sound/asound.h>
                     """,
-                    Pattern.compile("^SND"));
+                    Pattern.compile("SND"));
                 writeMacroClass(linuxData, "enyo.linux.Mman", false,
                     "#include <linux/mman.h>",
-                    Pattern.compile("^(HUGETLB|MAP|PROT)_[A-Z0-9]"));
+                    Pattern.compile("(HUGETLB|MAP|PROT)_[A-Z0-9]"));
 
             }
         }
@@ -213,12 +224,28 @@ final class SyscallConstants%s {
             Set.of());
     }
 
+    private static void writeMacroClass(LinuxData linuxData, String className,
+        boolean isPublic, String fragment, Pattern pattern,
+        Set<? extends String> alwaysInclude) throws Exception {
+        writeMacroClass(linuxData, className, isPublic, fragment,
+            pattern, null, alwaysInclude);
+    }
+
     // Macro names in alwaysInclude are always output, with the value 0.
     // It is an error if the macro has value 0 on any supported architecture.
     private static void writeMacroClass(LinuxData linuxData, String className,
         boolean isPublic, String fragment, Pattern pattern,
-        Set<? extends String> alwaysInclude) throws Exception {
-        var allMacros = linuxData.allMacros(fragment, pattern.asPredicate())
+        Pattern excludePattern, Set<? extends String> alwaysInclude)
+        throws Exception {
+        Predicate<String> filter = s -> {
+            if (pattern.matcher(s).lookingAt()) {
+                if (excludePattern != null)
+                    return !excludePattern.matcher(s).lookingAt();
+                return true;
+            }
+            return false;
+        };
+        var allMacros = linuxData.allMacros(fragment, filter)
             .entrySet().stream()
             .collect(Collectors.toUnmodifiableMap(
                     Map.Entry::getKey,
@@ -229,7 +256,7 @@ final class SyscallConstants%s {
                             fragment,
                             e.getValue().keySet()))));
         Updater.writeMacroClass(className, isPublic, allMacros,
-            pattern.asPredicate(), alwaysInclude);
+            filter, alwaysInclude);
     }
 
     private Main() {}

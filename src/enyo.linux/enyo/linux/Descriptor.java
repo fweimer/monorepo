@@ -425,6 +425,7 @@ public final class Descriptor implements AutoCloseable {
      *   {@code CLOEXEC} is implied
      * @return a file descriptor for a new pseudo-terminal controller
      * @see #openpt()
+     * @see #unlockpt()
      */
     public static Descriptor openpt(OpenFlag flag, OpenFlag... flags) {
         return open(Path.of("/dev/ptmx"), flag, flags);
@@ -448,6 +449,7 @@ public final class Descriptor implements AutoCloseable {
      * Equivalent to {@code openpty(OpenFlag.O_RDWR)}.
      * @return a pseudo-terminal file descriptor
      * @see #openpt()
+     * @see #unlockpt()
      * @see #openpty(OpenFlag,OpenFlag[])
      */
     public Descriptor openpty() {
@@ -457,11 +459,15 @@ public final class Descriptor implements AutoCloseable {
     /**
      * Opens the service end of a pseudo-terminal multiplexer.
      *
+     * The main pseudo-terminal must have been
+     * {@linkplain #unlockpt() unlocked} before calling this method.
+     *
      * @return a pseudo-terminal file descriptor
      * @param flag the first flag, typically {@link OpenFlag#O_RDONLY},
      *   {@link OpenFlag#O_WRONLY}, or {@link OpenFlag#O_RDWR}.
      * @param flags additional flags, often {@link OpenFlag#O_NOCTTY}
      * @see #openpt(OpenFlag,OpenFlag[])
+     * @see #unlockpt()
      * @see #openpty()
      */
     public Descriptor openpty(OpenFlag flag, OpenFlag... flags) {
@@ -478,16 +484,18 @@ public final class Descriptor implements AutoCloseable {
      * Unlocks the pseudo-terminal service end.
      * This method must be called before the path returned from
      * {@link #ptsname()} can be opened.
+     * @return this descriptor object
      * @throws SyscallException if this descriptor does not refer to a
      *   pseudo-terminal multiplexer
      */
-    public void unlockpt() {
+    public Descriptor unlockpt() {
         int fd = lock();
         try {
             Termios.unlockpt(raw());
         } finally {
             unlock();
         }
+        return this;
     }
 
     /**
@@ -549,6 +557,69 @@ public final class Descriptor implements AutoCloseable {
         int fd = lock();
         try {
             return Termios.isatty(raw());
+        } finally {
+            unlock();
+        }
+    }
+
+    /**
+     * Writes the pending data to the terminal.
+     * @throws SyscallException if writing to the terminal fails, for example
+     *   if the descriptor is not a terminal
+     */
+    public void tcdrain() {
+        int fd = lock();
+        try {
+            Termios.tcdrain(raw());
+        } finally {
+            unlock();
+        }
+    }
+
+    /**
+     * Discards pending terminal data.
+     * For writing pending data (flushing in the other sense),
+     * use {@link #tcdrain()}.
+     * @param what describes which data to discard
+     * @throws NullPointerException if {@code what} is null
+     * @throws SyscallException if discarding fails
+     * @see #tcdrain()
+     */
+    public void tcflush(Termios.Tcflush what) {
+        int fd = lock();
+        try {
+            Termios.tcflush(raw(), what);
+        } finally {
+            unlock();
+        }
+    }
+
+    /**
+     * Reads terminal attributes.
+     * @return the terminal attributes
+     * @throws SyscallException if the terminal attributes cannot be obtained,
+     *   for example if the descriptor is not a terminal
+     */
+    public Termios tcgetattr() {
+        int fd = lock();
+        try {
+            return Termios.tcgetattr(raw());
+        } finally {
+            unlock();
+        }
+    }
+
+    /**
+     * Sets terminal attributes.
+     * @param tc the new terminal attributes
+     * @throws NullPointerException if {@code tc} is null
+     * @throws SyscallException if the terminal attributes cannot be set,
+     *   for example if the descriptor is not a terminal
+     */
+    public void tcsetattr(Termios tc) {
+        int fd = lock();
+        try {
+            Termios.tcsetattr(raw(), tc);
         } finally {
             unlock();
         }

@@ -163,7 +163,9 @@ public final class TestDescriptor {
                 .map(SyscallException::errno)
                 .is(Errno.EIO);
             // Unlock.
-            fd.unlockpt();
+            t.examine(fd)
+                .map(Descriptor::unlockpt)
+                .isSame(fd);
             try (var fds = Descriptor.open(fd.ptsname(),
                     OpenFlag.O_RDWR, OpenFlag.O_NOCTTY)) {
                 t.examine(fds).map(Descriptor::isatty).is(true);
