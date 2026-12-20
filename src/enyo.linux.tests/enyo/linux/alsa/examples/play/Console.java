@@ -1,8 +1,11 @@
 package enyo.linux.alsa.examples.play;
 
-import enyo.linux.Descriptor;
 import enyo.io.terminfo.TermFile;
 import enyo.io.terminfo.UntypedStringCapability;
+import enyo.linux.Descriptor;
+import enyo.linux.Errno;
+import enyo.linux.SyscallException;
+import enyo.linux.Termios;
 
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -21,15 +24,24 @@ final class Console {
     private ByteBuffer buffer;
     private final int clearLength;
 
+    private Termios originalTermios;
+
     private byte[] capHideCursor; // Set to null on first write.
-    private volatile byte[] capShowCursor;
+    private byte[] capShowCursor;
 
     private final CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder()
         .onMalformedInput(CodingErrorAction.REPLACE)
         .onUnmappableCharacter(CodingErrorAction.REPLACE);
 
     Console() {
-        boolean tty = Descriptor.stderr().isatty();
+        try {
+            originalTermios = Descriptor.stdin().tcgetattr();
+        } catch (SyscallException e) {
+            if (e.errno() != Errno.ENOTTY)
+                throw e;
+        }
+        boolean tty = originalTermios != null;
+
         TermFile term = TermFile.current();
         byte[] carriageReturn =
             term.get(UntypedStringCapability.CARRIAGE_RETURN);
@@ -59,6 +71,16 @@ final class Console {
             shutdownThread.setName("Console shutdown thread");
             Runtime.getRuntime().addShutdownHook(shutdownThread);
         }
+
+        // Disable echo and canonical mode.
+        Descriptor.stderr().tcsetattr(
+            originalTermios.clone()
+            .clear(Termios.LFlag.ECHO)
+            .clear(Termios.LFlag.ECHOE)
+            .clear(Termios.LFlag.ECHOK)
+            .clear(Termios.LFlag.ECHONL)
+            .clear(Termios.LFlag.ECHOCTL)
+            .clear(Termios.LFlag.ICANON));
     }
 
     boolean supportsProgress() {
@@ -146,7 +168,12 @@ final class Console {
     }
 
     private void shutdownHandler() {
-        if (capShowCursor != null)
-            Descriptor.stderr().write(capShowCursor);
+        try {
+            if (capShowCursor != null)
+                Descriptor.stderr().write(capShowCursor);
+        } finally {
+            if (originalTermios != null)
+                Descriptor.stderr().tcsetattr(originalTermios);
+        }
     }
 }
