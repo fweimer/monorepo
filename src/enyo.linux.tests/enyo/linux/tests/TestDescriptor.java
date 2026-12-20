@@ -215,6 +215,60 @@ public final class TestDescriptor {
         }
     }
 
+    @Test
+    public static void testBlocking(Testing t) {
+        try (var d = Descriptor.open(Path.of("/dev/null"), OpenFlag.O_RDONLY)) {
+            t.examine(d).map(Descriptor::blocking).is(true);
+            t.examine(d.blocking(false)).isSame(d);
+            t.examine(d).map(Descriptor::blocking).is(false);
+            t.examine(d.blocking(true)).isSame(d);
+            t.examine(d).map(Descriptor::blocking).is(true);
+        }
+        try (var d = Descriptor.open(Path.of("/dev/null"), OpenFlag.O_RDONLY,
+                                     OpenFlag.O_NONBLOCK)) {
+            t.examine(d).map(Descriptor::blocking).is(false);
+            t.examine(d.blocking(true)).isSame(d);
+            t.examine(d).map(Descriptor::blocking).is(true);
+            t.examine(d.blocking(false)).isSame(d);
+            t.examine(d).map(Descriptor::blocking).is(false);
+        }
+
+        try (var pipe = new Pipe()) {
+            t.examine(pipe.readEnd()).map(Descriptor::blocking).is(true);
+            t.examine(pipe.writeEnd()).map(Descriptor::blocking).is(true);
+
+            t.examine(pipe.readEnd().blocking(false)).isSame(pipe.readEnd());
+            t.examine(pipe.readEnd()).map(Descriptor::blocking).is(false);
+            t.examine(pipe.writeEnd()).map(Descriptor::blocking).is(true);
+        }
+
+        try (var pipe = new Pipe(OpenFlag.O_NONBLOCK)) {
+            // Check that non-blocking mode is actually active.
+            {
+                byte[] buf = new byte[16];
+                t.expect(() -> pipe.readEnd().read(buf),
+                    SyscallException.class)
+                    .map(SyscallException::errno)
+                    .is(Errno.EAGAIN);
+            }
+
+            t.examine(pipe.readEnd()).map(Descriptor::blocking).is(false);
+            t.examine(pipe.writeEnd()).map(Descriptor::blocking).is(false);
+
+            {
+                byte[] buf = new byte[16];
+                t.expect(() -> pipe.readEnd().read(buf),
+                    SyscallException.class)
+                    .map(SyscallException::errno)
+                    .is(Errno.EAGAIN);
+            }
+
+            t.examine(pipe.writeEnd().blocking(true)).isSame(pipe.writeEnd());
+            t.examine(pipe.readEnd()).map(Descriptor::blocking).is(false);
+            t.examine(pipe.writeEnd()).map(Descriptor::blocking).is(true);
+        }
+    }
+
     private interface ArrayOp {
         int perform(Descriptor fd, byte[] buf, int off, int len);
     }

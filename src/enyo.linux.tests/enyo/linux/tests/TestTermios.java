@@ -110,6 +110,8 @@ public final class TestTermios {
     public static void testEnabledICANON(Testing t) {
         try (var main = Descriptor.openpt(O_RDWR, O_NONBLOCK);
             var service = main.unlockpt().openpty(O_RDWR, O_NONBLOCK)) {
+            t.examine(main).map(Descriptor::blocking).is(false);
+            t.examine(service).map(Descriptor::blocking).is(false);
             byte[] buf = new byte[16];
 
             // Check non-blocking mode.
@@ -130,8 +132,14 @@ public final class TestTermios {
                 .map(SyscallException::errno)
                 .is(Errno.EAGAIN);
 
-            // FIXME: Cannot yet switch the descriptor to blocking for reliable
-            // newline test.
+            // Data becomes available after writing a newline.
+            service.blocking(true);
+            t.examine(service).map(Descriptor::blocking).is(true);
+            t.examine(main.write("\n".getBytes())).is(1);
+            main.tcdrain();
+            t.examine(service.read(buf)).is(2);
+            t.examine(buf[0]).is((byte) 'a');
+            t.examine(buf[1]).is((byte) '\n');
         }
     }
 

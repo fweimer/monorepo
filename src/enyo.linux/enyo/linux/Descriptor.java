@@ -6,6 +6,7 @@ import java.lang.ref.Cleaner;
 import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -218,6 +219,90 @@ public final class Descriptor implements AutoCloseable {
             // another thread.
             unlock();
         }
+    }
+
+    /**
+     * Returns whether the descriptor is in blocking mode.
+     *
+     * Blocking mode is the default.  Usually, this property is
+     * described in the opposite term (e.g., whether non-blocking mode
+     * is enabled).
+     *
+     * @return true if the descriptor is in blocking mode, false if it is
+     *   non-blocking
+     * @throws SyscallException if the descriptor status could not be
+     *   obtained from the kernel
+     */
+    public boolean blocking() {
+        int fd = lock();
+        try {
+            return (getfl0(fd) & Fcntl.O_NONBLOCK) == 0;
+        } finally {
+            unlock();
+        }
+    }
+
+    private static int getfl0(int fd) {
+        long result;
+        try {
+            result = (long) Trampolines.LL.invokeExact(
+                (long) fd, (long) Fcntl.F_GETFL, SyscallConstants.fcntl);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+        if (SyscallException.isError(result))
+            throw new SyscallException(SyscallConstants.fcntl,
+                List.of((long) Fcntl.F_GETFL), List.of(), result);
+        return (int) result;
+    }
+
+    /**
+     * Changes the blocking mode of this descriptor.
+     *
+     * Not all descriptors support actual blocking mode.  For example,
+     * on regular files, non-blocking mode is equivalent to blocking
+     * mode.  Reads do not fail with {@code EAGAIN} even if the data
+     * is not yet available in the page cache.
+     *
+     * @param enable whether to turn on blocking mode (true), or switch
+     *   to non-blocking mode (false)
+     * @return this descriptor
+     * @throws SyscallException if the descriptor status could not changed
+     *   by the kernel
+     */
+    public Descriptor blocking(boolean enable) {
+        int fd = lock();
+        long result;
+        try {
+            int flags = getfl0(fd);
+            if (enable)
+                flags &= ~Fcntl.O_NONBLOCK;
+            else
+                flags |= Fcntl.O_NONBLOCK;
+            setfl0(fd, flags);
+        } finally {
+            unlock();
+        }
+        return this;
+    }
+
+    private static int setfl0(int fd, int flags) {
+        long result;
+        try {
+            result = (long) Trampolines.LLL.invokeExact(
+                (long) fd, (long) Fcntl.F_SETFL, (long) flags,
+                SyscallConstants.fcntl);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+        if (SyscallException.isError(result))
+            throw new SyscallException(SyscallConstants.fcntl,
+                List.of((long) Fcntl.F_SETFL, (long) flags), List.of(), result);
+        return (int) result;
     }
 
     /**
