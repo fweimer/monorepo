@@ -110,138 +110,17 @@ public final class Termios {
             return speed;
 
         // Otherwise, try to get the speed from the bitfield.
-        if (cflag == TermiosConstants.B0)
-            return 0;
-        if (cflag == TermiosConstants.B50)
-            return 50;
-        if (cflag == TermiosConstants.B75)
-            return 75;
-        if (cflag == TermiosConstants.B110)
-            return 110;
-        if (cflag == TermiosConstants.B134)
-            return 134;
-        if (cflag == TermiosConstants.B150)
-            return 150;
-        if (cflag == TermiosConstants.B200)
-            return 200;
-        if (cflag == TermiosConstants.B300)
-            return 300;
-        if (cflag == TermiosConstants.B600)
-            return 600;
-        if (cflag == TermiosConstants.B1200)
-            return 1200;
-        if (cflag == TermiosConstants.B1800)
-            return 1800;
-        if (cflag == TermiosConstants.B2400)
-            return 2400;
-        if (cflag == TermiosConstants.B4800)
-            return 4800;
-        if (cflag == TermiosConstants.B9600)
-            return 9600;
-        if (cflag == TermiosConstants.B19200)
-            return 19200;
-        if (cflag == TermiosConstants.B38400)
-            return 38400;
-        if (cflag == TermiosConstants.B57600)
-            return 57600;
-        if (cflag == TermiosConstants.B115200)
-            return 115200;
-        if (cflag == TermiosConstants.B230400)
-            return 230400;
-        if (cflag == TermiosConstants.B460800)
-            return 460800;
-        if (cflag == TermiosConstants.B500000)
-            return 500000;
-        if (cflag == TermiosConstants.B576000)
-            return 576000;
-        if (cflag == TermiosConstants.B921600)
-            return 921600;
-        if (cflag == TermiosConstants.B1000000)
-            return 1000000;
-        if (cflag == TermiosConstants.B1152000)
-            return 1152000;
-        if (cflag == TermiosConstants.B1500000)
-            return 1500000;
-        if (cflag == TermiosConstants.B2000000)
-            return 2000000;
-        if (cflag == TermiosConstants.B2500000)
-            return 2500000;
-        if (cflag == TermiosConstants.B3000000)
-            return 3000000;
-        if (cflag == TermiosConstants.B3500000)
-            return 3500000;
-        if (cflag == TermiosConstants.B4000000)
-            return 4000000;
+        for (int i = 0; i < Struct.baudLookup.length; i += 2)
+            if (Struct.baudLookup[i] == cflag)
+                return Struct.baudLookup[i + 1];
+
         return speed;
     }
 
     private static int speedToCbaud(int speed) {
-        switch (speed)
-            {
-            case 0:
-                return TermiosConstants.B0;
-            case 50:
-                return TermiosConstants.B50;
-            case 75:
-                return TermiosConstants.B75;
-            case 110:
-                return TermiosConstants.B110;
-            case 134:
-                return TermiosConstants.B134;
-            case 150:
-                return TermiosConstants.B150;
-            case 200:
-                return TermiosConstants.B200;
-            case 300:
-                return TermiosConstants.B300;
-            case 600:
-                return TermiosConstants.B600;
-            case 1200:
-                return TermiosConstants.B1200;
-            case 1800:
-                return TermiosConstants.B1800;
-            case 2400:
-                return TermiosConstants.B2400;
-            case 4800:
-                return TermiosConstants.B4800;
-            case 9600:
-                return TermiosConstants.B9600;
-            case 19200:
-                return TermiosConstants.B19200;
-            case 38400:
-                return TermiosConstants.B38400;
-            case 57600:
-                return TermiosConstants.B57600;
-            case 115200:
-                return TermiosConstants.B115200;
-            case 230400:
-                return TermiosConstants.B230400;
-            case 460800:
-                return TermiosConstants.B460800;
-            case 500000:
-                return TermiosConstants.B500000;
-            case 576000:
-                return TermiosConstants.B576000;
-            case 921600:
-                return TermiosConstants.B921600;
-            case 1000000:
-                return TermiosConstants.B1000000;
-            case 1152000:
-                return TermiosConstants.B1152000;
-            case 1500000:
-                return TermiosConstants.B1500000;
-            case 2000000:
-                return TermiosConstants.B2000000;
-            case 2500000:
-                return TermiosConstants.B2500000;
-            case 3000000:
-                return TermiosConstants.B3000000;
-            case 3500000:
-                return TermiosConstants.B3500000;
-            case 4000000:
-                return TermiosConstants.B4000000;
-             // Special SPARC constants omitted.
-            }
+        for (int i = 0; i < Struct.baudLookup.length; i += 2)
+            if (Struct.baudLookup[i + 1] == speed)
+                return Struct.baudLookup[i];
         return TermiosConstants.BOTHER;
     }
 
@@ -1018,5 +897,40 @@ public final class Termios {
             c_ispeed = TERMIOS.varHandle(groupElement("c_ispeed"));
             c_ospeed = TERMIOS.varHandle(groupElement("c_ospeed"));
         }
+
+        static final int[] baudLookup = {
+            TermiosConstants.B0, 0,
+            TermiosConstants.B50, 50,
+            TermiosConstants.B75, 75,
+            TermiosConstants.B110, 110,
+            TermiosConstants.B134, 134,
+            TermiosConstants.B150, 150,
+            TermiosConstants.B200, 200,
+            TermiosConstants.B300, 300,
+            TermiosConstants.B600, 600,
+            TermiosConstants.B1200, 1200,
+            TermiosConstants.B1800, 1800,
+            TermiosConstants.B2400, 2400,
+            TermiosConstants.B4800, 4800,
+            TermiosConstants.B9600, 9600,
+            TermiosConstants.B19200, 19200,
+            TermiosConstants.B38400, 38400,
+            TermiosConstants.B57600, 57600,
+            TermiosConstants.B115200, 115200,
+            TermiosConstants.B230400, 230400,
+            TermiosConstants.B460800, 460800,
+            TermiosConstants.B500000, 500000,
+            TermiosConstants.B576000, 576000,
+            TermiosConstants.B921600, 921600,
+            TermiosConstants.B1000000, 1000000,
+            TermiosConstants.B1152000, 1152000,
+            TermiosConstants.B1500000, 1500000,
+            TermiosConstants.B2000000, 2000000,
+            TermiosConstants.B2500000, 2500000,
+            TermiosConstants.B3000000, 3000000,
+            TermiosConstants.B3500000, 3500000,
+            TermiosConstants.B4000000, 4000000,
+            // Special SPARC constants omitted.
+        };
     }
 }
