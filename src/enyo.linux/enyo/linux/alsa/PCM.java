@@ -1923,6 +1923,28 @@ public final class PCM implements AutoCloseable {
             MemorySegment.NULL);
     }
 
+    /**
+     * Moves the device back to the {@code SNDRV_PCM_STATE_SETUP} state.
+     *
+     * This immediately stops streaming and discards any queued or
+     * pending audio data.  If the device is is already in the setup
+     * state, this method does not perform anything.
+     *
+     * <p>If this method fails with {@link Errno#EBADFD}, it means
+     * the device is in the state {@code SNDRV_PCM_STATE_OPEN}
+     * or {@code SNDRV_PCM_STATE_DISCONNECT}.  This failure can be
+     * ignored if the {@link #drop()} call is preparation of
+     * a new round of hardware refinement.  If disconnected, the
+     * refinement will fail; if open, it may succeed without
+     * a successful drop operation.
+     *
+     * @throws SyscallException if the operation fails
+     */
+    public void drop() {
+        Ioctl.ioctl(descriptor, Constants.SNDRV_PCM_IOCTL_DROP,
+            MemorySegment.NULL);
+    }
+
     private final Device device;
     private final Descriptor descriptor;
     private int frameSize; // 0 means unavailable.
