@@ -754,7 +754,7 @@ public final class Termios {
      * @return true if a terminal, false if not
      * @see Descriptor#isatty()
      */
-    public static boolean isatty(int fd) {
+    static boolean isatty(int fd) {
         try (var arena = Arena.ofConfined()) {
             try {
                 Ioctl.ioctl(fd, Struct.TCGETS,
@@ -773,7 +773,7 @@ public final class Termios {
      * @param fd the raw file descriptor
      * @see Descriptor#unlockpt()
      */
-    public static void unlockpt(int fd) {
+    static void unlockpt(int fd) {
         try (var arena = Arena.ofConfined()) {
             var num = arena.allocate(ValueLayout.JAVA_INT);
             long result = Ioctl.ioctl(fd, IoctlConstants.TIOCSPTLCK, num);
@@ -791,7 +791,7 @@ public final class Termios {
      *   pseudo-terminal multiplexer
      * @see Descriptor#ptsname()
      */
-    public static Path ptsname(int fd) {
+    static Path ptsname(int fd) {
         try (var arena = Arena.ofConfined()) {
             var num = arena.allocate(ValueLayout.JAVA_INT);
             long result = Ioctl.ioctl(fd, IoctlConstants.TIOCGPTN, num);
@@ -812,7 +812,7 @@ public final class Termios {
      *   pseudo-terminal multiplexer
      * @see Descriptor#ptsname()
      */
-    public static int openpty(int fd, int flags) {
+    static int openpty(int fd, int flags) {
         flags |= Fcntl.O_CLOEXEC;
         long result = Ioctl.ioctlUnchecked(
             fd, IoctlConstants.TIOCGPTPEER, flags);
@@ -855,7 +855,7 @@ public final class Termios {
      * @throws SyscallException if the descriptor does not refer to a terminal
      * @see Descriptor#tcgetwinsize()
      */
-    public static Winsize tcgetwinsize(int fd) {
+    static Winsize tcgetwinsize(int fd) {
         try (var arena = Arena.ofConfined()) {
             var buf = arena.allocate(ValueLayout.JAVA_SHORT, 4);
             long result = Ioctl.ioctl(fd, IoctlConstants.TIOCGWINSZ, buf);
@@ -876,7 +876,7 @@ public final class Termios {
      * @throws SyscallException if the descriptor does not refer to a terminal
      * @see Descriptor#tcsetwinsize(Winsize)
      */
-    public static void tcsetwinsize(int fd, Winsize winsize) {
+    static void tcsetwinsize(int fd, Winsize winsize) {
         try (var arena = Arena.ofConfined()) {
             var buf = arena.allocate(ValueLayout.JAVA_SHORT, 4);
             buf.set(ValueLayout.JAVA_SHORT, 0, (short) winsize.row());
@@ -898,7 +898,7 @@ public final class Termios {
      *   if the descriptor is not a terminal
      * @see Descriptor#tcdrain()
      */
-    public static void tcdrain(int fd) {
+    static void tcdrain(int fd) {
         long result = Ioctl.ioctlUnchecked(fd, TermiosConstants.TCSBRK, 1);
         if (result != 0)
             throw Ioctl.newException(fd, TermiosConstants.TCSBRK, 1, result);
@@ -941,7 +941,7 @@ public final class Termios {
      * @throws SyscallException if discarding fails
      * @see Descriptor#tcflush(Tcflush)
      */
-    public static void tcflush(int fd, Tcflush what) {
+    static void tcflush(int fd, Tcflush what) {
         long result = Ioctl.ioctlUnchecked(
             fd, TermiosConstants.TCFLSH, what.value);
         if (result != 0)

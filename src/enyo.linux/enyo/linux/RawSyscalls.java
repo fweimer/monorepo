@@ -104,7 +104,7 @@ public final class RawSyscalls {
      * @throws SyscallException the operation fails, for example if {@code fd}
      *   is not a socket.
      */
-    public static void getpeername(
+    static void getpeername(
         int fd, MemorySegment address, MemorySegment len) {
         getpeersockname(SyscallConstants.getpeername, fd, address, len);
     }
@@ -124,7 +124,7 @@ public final class RawSyscalls {
      * @throws SyscallException the operation fails, for example if {@code fd}
      *   is not a socket.
      */
-    public static void getsockname(
+    static void getsockname(
         int fd, MemorySegment address, MemorySegment len) {
         getpeersockname(SyscallConstants.getsockname, fd, address, len);
     }
@@ -211,7 +211,7 @@ public final class RawSyscalls {
      * @throws UnsupportedOperationException {@code buf} is not writable
      * @throws SyscallException the read operation failed
      */
-    public static long read(int fd, MemorySegment buf) {
+    static long read(int fd, MemorySegment buf) {
         checkWritable(buf);
         return syscallFdBuf(SyscallConstants.read, fd, buf);
     }
@@ -236,7 +236,7 @@ public final class RawSyscalls {
      * @throws SyscallException the shutdown operation failed
      * @see #close(int)
      */
-    public static void shutdown(int fd, int how) {
+    static void shutdown(int fd, int how) {
         long result;
         try {
             result = (long) Trampolines.LL.invokeExact(
@@ -259,7 +259,7 @@ public final class RawSyscalls {
      * @return the number of bytes written
      * @throws SyscallException the write operation failed.
      */
-    public static long write(int fd, MemorySegment buf) {
+    static long write(int fd, MemorySegment buf) {
         return syscallFdBuf(SyscallConstants.write, fd, buf);
     }
 

@@ -117,7 +117,7 @@ public final class Ioctl {
      * @see #ioctl(Descriptor,int,MemorySegment)
      * @see #ioctlUnchecked(int,int,MemorySegment)
      */
-    public static long ioctl(int fd, int request, MemorySegment buf) {
+    static long ioctl(int fd, int request, MemorySegment buf) {
         Direction.of(request).check(request, buf);
         return ioctlUnchecked(fd, request, buf);
     }
@@ -169,7 +169,7 @@ public final class Ioctl {
      * @throws SyscallException if the {@code ioctl} operation failed
      * @see ioctl(int,int,MemorySegment)
      */
-    public static long ioctlUnchecked(
+    static long ioctlUnchecked(
         int fd, int request, MemorySegment buf) {
         long result;
         try {
@@ -229,7 +229,7 @@ public final class Ioctl {
      * @see ioctlUnchecked(Descriptor,int,int)
      * @see ioctl(int,int,MemorySegment)
      */
-    public static long ioctlUnchecked(int fd, int request, int value) {
+    static long ioctlUnchecked(int fd, int request, int value) {
         long result;
         try {
             result = (long) Trampolines.LLL.invokeExact(

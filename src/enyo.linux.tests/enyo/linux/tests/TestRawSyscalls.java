@@ -1,5 +1,6 @@
 package enyo.linux.tests;
 
+import enyo.linux.Descriptor;
 import enyo.linux.Errno;
 import enyo.linux.RawSyscalls;
 import enyo.linux.SyscallException;
@@ -29,7 +30,7 @@ public final class TestRawSyscalls {
         var fds = RawSyscalls.pipe();
         try (var arena = Arena.ofConfined()) {
             byte[] input = "example".getBytes();
-            t.examine(RawSyscalls.write(fds[1],
+            t.examine(Descriptor.ofShared(fds[1]).write(
                 arena.allocateFrom(ValueLayout.JAVA_BYTE, input)))
                 .is(input.length);
             t.examine(input)
@@ -38,7 +39,7 @@ public final class TestRawSyscalls {
             var output = arena.allocate(
                 ValueLayout.JAVA_BYTE, input.length + 1);
             output.set(ValueLayout.JAVA_BYTE, input.length, (byte) '@');
-            t.examine(RawSyscalls.read(fds[0], output))
+            t.examine(Descriptor.ofShared(fds[0]).read(output))
                 .is(input.length);
             t.examine(output.toArray(ValueLayout.JAVA_BYTE))
                 .check(Checks.byteArrayEquals("example@".getBytes()));
