@@ -1,5 +1,7 @@
 package enyo.linux;
 
+import java.util.Objects;
+
 /**
  * A pipe with a read end and a write end.
  *
@@ -12,11 +14,36 @@ public record Pipe(
     implements AutoCloseable {
 
     /**
+     * Creates a new pipe from a pair of existing descriptors.
+     * @throws NullPointerException if either descriptor is null
+     */
+    public Pipe {
+        Objects.requireNonNull(readEnd, "readEnd");
+        Objects.requireNonNull(writeEnd, "writeEnd");
+    }
+
+    /**
      * Creates a new pipe.
      * The {@code O_CLOEXEC} flag is implicit.
+     * @throws SyscallException if creating the pipe failed
      */
     public Pipe() {
         this(0);
+    }
+
+
+    /**
+     * Creates a new pipe.
+     * The {@code O_CLOEXEC} flag is implicit.
+     * @param flag the first flag to apply
+     * @param flags the remaining flags
+     * @throws SyscallException if creating the pipe failed
+     */
+    public Pipe(OpenFlag flag, OpenFlag... flags) {
+        int flags0 = flag.value();
+        for (OpenFlag f : flags)
+            flags0 |= flag.value();
+        this(flags0);
     }
 
     /**
@@ -24,7 +51,7 @@ public record Pipe(
      * The {@code O_CLOEXEC} flag is implicit.
      * @param flags the open flags to apply
      */
-    public Pipe(int flags) {
+    private Pipe(int flags) {
         int fds[] = RawSyscalls.pipe2(flags);
         Descriptor readEnd;
         try {
