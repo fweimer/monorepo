@@ -427,6 +427,47 @@ public final class Descriptor implements AutoCloseable {
     }
 
     /**
+     * Sets the file offset and returns the new file offset.
+     *
+     * Various positioning methods are supported; see {@link Whence}.
+     * <ul>
+     * <li>For seeking to an absolute offset (from the beginning of the file),
+     *   use {@code lseek(offset, Whence.SEEK_SET)}.
+     * <li>To read the current file offset without changing it,
+     *   use {@code lseek(0, Whence.SEKE_CUR)}.
+     * </ul>
+     *
+     * Offsets can be negative.  For special (non-regular) files, this
+     * can even be true for the return value of this method.
+     *
+     * @param offset the new file offset,
+     *   interpreted according to {@code whence}
+     * @param whence the starting point of the file offset
+     * @return the new file offset
+     * @throws SyscallException if the seeking operation failed, for
+     *   example if the descriptor is not seekable ({@link Errno#ESPIPE})
+     * @throws NullPointerException if {@code whence} is null
+     */
+    public long lseek(long offset, Whence whence) {
+        int fd = lock();
+        long result;
+        try {
+            result = (long) Trampolines.LLL.invokeExact(
+                (long) fd, offset, (long) whence.ordinal(),
+                SyscallConstants.lseek);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+        if (SyscallException.isError(result))
+            throw new SyscallException(SyscallConstants.fcntl,
+                List.of((long) fd, offset, (long) whence.ordinal()),
+                List.of(), result);
+        return result;
+    }
+
+    /**
      * Reads data into a slice of the array.
      *
      * This method writes at most {@code len} bytes into {@code buf}

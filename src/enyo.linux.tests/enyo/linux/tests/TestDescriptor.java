@@ -7,15 +7,19 @@ import enyo.linux.Pipe;
 import enyo.linux.RawSyscalls;
 import enyo.linux.SyscallException;
 import enyo.linux.Termios;
+import enyo.linux.Whence;
 
+import enyo.io.function.IOBiConsumer;
 import enyo.io.function.IOFunction;
 import enyo.io.TempDirectory;
+import enyo.io.TempFile;
 
 import enyo.testing.Test;
 import enyo.testing.Checks;
 import enyo.testing.Testing;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -23,6 +27,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Random;
 
 public final class TestDescriptor {
     @Test
@@ -132,6 +137,78 @@ public final class TestDescriptor {
                 .check(Checks.byteBufferEquals("example\n".getBytes()));
         }
 
+    }
+
+    @Test
+    public static void testLseek(Testing t) throws IOException {
+        try (var tmp = TempFile.create("enyo.linux-TestDescriptor-", ".tmp");
+            var d = Descriptor.open(tmp.path(), OpenFlag.O_RDWR);
+            var f = new RandomAccessFile(tmp.path().toString(), "rw")) {
+
+            IOBiConsumer<Long, Integer> verify = (offset, expected) -> {
+                f.getChannel().position(offset);
+                int actual = f.readUnsignedByte();
+                t.examine(actual).equals(expected);
+            };
+
+            var random = new Random();
+            long maxPos = 0;
+            for (int i = 1; i < 256; ++i) {
+                // Larger than 2**32, but still small enough to be
+                // supported by all file systems.
+                long pos = random.nextLong(1L << 36);
+                maxPos = Math.max(pos + 3, maxPos);
+                t.examine(d.lseek(pos, Whence.SEEK_SET)).is(pos);
+                t.examine(d.write(new byte[] { (byte) i })).is(1);
+                verify.accept(pos, i);
+                // Relative to the pos + 1 position after the write.
+                t.examine(d.lseek(1, Whence.SEEK_CUR)).is(pos + 2);
+                int b = ((i + 1) % 255) + 1; // Avoid zero value.
+                t.examine(d.write(new byte[] { (byte) b })).is(1);
+                t.examine(d.lseek(0, Whence.SEEK_CUR)).is(pos + 3);
+                verify.accept(pos, b);
+                t.examine(d.lseek(-4, Whence.SEEK_CUR)).is(pos - 1);
+                b = ((i + 2) % 255) + 1;
+                t.examine(d.write(new byte[] { (byte) b })).is(1);
+                verify.accept(pos - 1, b);
+            }
+
+            t.examine(d.lseek(-1, Whence.SEEK_END)).is(maxPos - 1);
+            t.examine(d.write(new byte[1])).is(1);
+            verify.accept(maxPos -1, 0);
+
+            {
+                // Check that this is a hole (zero data).
+                long pos = d.lseek(1, Whence.SEEK_HOLE);
+                t.examine(pos).check(Checks.greaterThan(0L));
+                f.getChannel().position(pos);
+                t.examine(f.readUnsignedByte()).is((byte) 0);
+
+                // Check that there is data written after the hole.
+                // (We never write zero bytes above.)  Assume that the
+                // block size is 16 MiB or less.
+                long pos1 = d.lseek(pos, Whence.SEEK_DATA);
+                t.examine(pos1).check(Checks.greaterThan(pos));
+                f.getChannel().position(pos1);
+                boolean found = false;
+                for (int i = 0; i < (16 << 20); ++i)
+                    if (f.readUnsignedByte() != 0) {
+                        found = true;
+                        break;
+                    }
+                t.assertTrue(found);
+            }
+        }
+    }
+
+    @Test
+    public static void testLseekPipe(Testing t) throws IOException {
+        try (var pipe = new Pipe()) {
+            t.expect(() -> pipe.readEnd().lseek(0, Whence.SEEK_CUR),
+                SyscallException.class)
+                .map(SyscallException::errno)
+                .is(Errno.ESPIPE);
+        }
     }
 
     @Test
