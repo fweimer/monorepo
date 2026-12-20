@@ -559,7 +559,7 @@ public final class Descriptor implements AutoCloseable {
         int flagsRaw = convertFlags(flag, flags);
         int fd = lock();
         try {
-            return open0(Termios.openpty(raw(), flagsRaw));
+            return open0(Termios.openpty(fd, flagsRaw));
         } finally {
             unlock();
         }
@@ -576,7 +576,7 @@ public final class Descriptor implements AutoCloseable {
     public Descriptor unlockpt() {
         int fd = lock();
         try {
-            Termios.unlockpt(raw());
+            Termios.unlockpt(fd);
         } finally {
             unlock();
         }
@@ -600,7 +600,7 @@ public final class Descriptor implements AutoCloseable {
     public Path ptsname() {
         int fd = lock();
         try {
-            return Termios.ptsname(raw());
+            return Termios.ptsname(fd);
         } finally {
             unlock();
         }
@@ -614,7 +614,7 @@ public final class Descriptor implements AutoCloseable {
     public Termios.Winsize tcgetwinsize() {
         int fd = lock();
         try {
-            return Termios.tcgetwinsize(raw());
+            return Termios.tcgetwinsize(fd);
         } finally {
             unlock();
         }
@@ -628,7 +628,7 @@ public final class Descriptor implements AutoCloseable {
     public void tcsetwinsize(Termios.Winsize winsize) {
         int fd = lock();
         try {
-            Termios.tcsetwinsize(raw(), winsize);
+            Termios.tcsetwinsize(fd, winsize);
         } finally {
             unlock();
         }
@@ -641,7 +641,7 @@ public final class Descriptor implements AutoCloseable {
     public boolean isatty() {
         int fd = lock();
         try {
-            return Termios.isatty(raw());
+            return Termios.isatty(fd);
         } finally {
             unlock();
         }
@@ -655,7 +655,7 @@ public final class Descriptor implements AutoCloseable {
     public void tcdrain() {
         int fd = lock();
         try {
-            Termios.tcdrain(raw());
+            Termios.tcdrain(fd);
         } finally {
             unlock();
         }
@@ -673,7 +673,7 @@ public final class Descriptor implements AutoCloseable {
     public void tcflush(Termios.Tcflush what) {
         int fd = lock();
         try {
-            Termios.tcflush(raw(), what);
+            Termios.tcflush(fd, what);
         } finally {
             unlock();
         }
@@ -688,7 +688,7 @@ public final class Descriptor implements AutoCloseable {
     public Termios tcgetattr() {
         int fd = lock();
         try {
-            return Termios.tcgetattr(raw());
+            return Termios.tcgetattr(fd);
         } finally {
             unlock();
         }
@@ -704,7 +704,7 @@ public final class Descriptor implements AutoCloseable {
     public void tcsetattr(Termios tc) {
         int fd = lock();
         try {
-            Termios.tcsetattr(raw(), tc);
+            Termios.tcsetattr(fd, tc);
         } finally {
             unlock();
         }
