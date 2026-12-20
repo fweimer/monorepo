@@ -60,7 +60,7 @@ final class PlayerThread extends Thread {
         ByteBuffer buffer = null;
 
         try {
-            while (true) {
+            while (!global.quitRequested) {
                 QueueItem.SampleData item;
                 {
                     QueueItem item0 = queue.take();
@@ -121,9 +121,9 @@ final class PlayerThread extends Thread {
             // Exit this thread.
         } catch (Throwable e) {
             exception = e;
-            // Wake up the producer.
-            queue.clear();
         }
+        // Wake up the producer.
+        queue.clear();
     }
 
     private void handleNonSampleData(QueueItem item) {

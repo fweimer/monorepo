@@ -66,6 +66,7 @@ public final class Play {
     private static void play(PCM pcm, Playlist playlist)
         throws IOException, InterruptedException {
         Global global = new Global(playlist);
+        new KeyboardThread(global).start();
 
         DiscoveryThread discovery = new DiscoveryThread(global);
         discovery.start();
@@ -143,7 +144,7 @@ public final class Play {
                 url, previousSeconds, decoded.format(), sampleCount);
 
             byte[] blob = new byte[QueueItem.SampleData.SIZE];
-            while (true) {
+            while (!global.quitRequested) {
                 var buffer = decoded.in().fillBuffer(0);
                 if (!buffer.hasRemaining()) {
                     break;
