@@ -35,6 +35,13 @@ public final class Termios {
     public Termios() {
     }
 
+    @Override
+    public Termios clone() {
+        var result = new Termios();
+        result.seg.copyFrom(seg);
+        return result;
+    }
+
     /**
      * Reads terminal attributes.
      * @param fd the raw file descriptor whose terminal attributes to read

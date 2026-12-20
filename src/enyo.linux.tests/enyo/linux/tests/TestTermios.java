@@ -27,6 +27,17 @@ public final class TestTermios {
     }
 
     @Test
+    public static void testClone(Testing t) {
+        var tc1 = new Termios();
+        tc1.cfsetospeed(300);
+        var tc2 = tc1.clone();
+        t.examine(tc2).map(Termios::cfgetospeed).is(300);
+        tc1.cfsetospeed(75);
+        t.examine(tc1).map(Termios::cfgetospeed).is(75);
+        t.examine(tc2).map(Termios::cfgetospeed).is(300);
+    }
+
+    @Test
     public static void testSpeed(Testing t) {
         try (var main = Descriptor.openpt();
             var service = main.unlockpt().openpty()) {
