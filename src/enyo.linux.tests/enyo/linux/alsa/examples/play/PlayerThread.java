@@ -1,5 +1,7 @@
 package enyo.linux.alsa.examples.play;
 
+import enyo.linux.Errno;
+import enyo.linux.SyscallException;
 import enyo.linux.alsa.PCM;
 import enyo.linux.alsa.UnderflowException;
 import enyo.sound.pcm.PCMFormat;
@@ -131,13 +133,29 @@ final class PlayerThread extends Thread {
 
     private void findTransformation(QueueItem.FindTransformation ctx) {
         Optional<FormatSupport.Transformation> tf;
+        // The device must be in the OPEN or SETUP state, so that
+        // refinement can succeed.  The drop() method moves from the
+        // PREPARED state to the SETUP state.
         try {
-            tf = global.formats.findTransformation(pcm, ctx.source());
+            try {
+                pcm.drop();
+            } catch (SyscallException e) {
+                if (e.errno() != Errno.EBADFD)
+                    throw e;
+                // EBADFD here likely means the device was in the OPEN
+                // state, where drop() is invalid.  Refinement will
+                // succeed from the OPEN state.
+            }
+            try {
+                tf = global.formats.findTransformation(pcm, ctx.source());
+            } catch (Throwable e) {
+                ctx.result().completeExceptionally(e);
+                return;
+            }
+            ctx.result().complete(tf);
         } catch (Throwable e) {
             ctx.result().completeExceptionally(e);
-            return;
         }
-        ctx.result().complete(tf);
     }
 
     // Writes the data up to buffer.position() to the device.
