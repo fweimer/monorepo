@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
  */
 final class DiscoveryThread extends Thread {
     private final Global global;
+    private double currentSeconds;
+    private int count;
 
     DiscoveryThread(Global global) {
         super("File discovery thread");
@@ -28,10 +30,7 @@ final class DiscoveryThread extends Thread {
     @Override
     public void run() {
         expandList(global.staticPlaylist.files());
-        try {
-            global.playlist.put(Global.PLAYLIST_END_MARKER);
-        } catch (InterruptedException e) {
-        }
+        global.playlist.freeze();
     }
 
     private void expandList(List<? extends URL> unsorted) {
@@ -51,13 +50,18 @@ final class DiscoveryThread extends Thread {
                     expandList(list);
                     continue;
                 }
+                PlaylistEntry ple;
                 try (var decoded = DecodedStream.open0(
                         conn, conn.getInputStream())) {
-                    double length = (double) decoded.sampleCount()
+                    long sampleCount = decoded.sampleCount();
+                    double length = (double) sampleCount
                         / decoded.format().rate();
                     // Only this thread is writing to global.totalSeconds,
                     // so no synchronization is needed.
                     global.totalSeconds += length;
+                    ple = new PlaylistEntry(count,
+                        url, currentSeconds, decoded.format(), sampleCount);
+                    currentSeconds += length;
                 } catch (FlacException e) {
                     global.errors.add(
                         url.toString() + ": unrecognized file format");
@@ -65,11 +69,8 @@ final class DiscoveryThread extends Thread {
                 } finally {
                     conn.getInputStream().close();
                 }
-                try {
-                    global.playlist.put(url);
-                } catch (InterruptedException e) {
-                    break;
-                }
+                global.playlist.add(ple);
+                ++count;
             } catch (IOException e) {
                 // Will eventually be reported by the player thread.
             }

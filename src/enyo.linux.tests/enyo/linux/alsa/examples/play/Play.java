@@ -80,12 +80,16 @@ public final class Play {
             long skipSeconds = playlist.offsetInSeconds();
 
             double totalSeconds = 0;
-            while (true) {
-                URL url = global.playlist.take();
-                if (url == Global.PLAYLIST_END_MARKER)
+            for (int i = 0; ; ++i) {
+                if (!global.playlist.sizeGreaterThan(i))
                     break;
-                totalSeconds = play(global, player, url,
-                    totalSeconds, skipSeconds);
+                var entry = global.playlist.get(i);
+                if (entry.playlistSecondsOffset() + entry.lengthInSeconds()
+                    < skipSeconds)
+                    // The file is skipped entirely.
+                    continue;
+                play(global, player, entry,
+                    skipSeconds - entry.playlistSecondsOffset());
             }
             if (player.exception == null)
                 player.queue.put(QueueItem.MARKER_END);
@@ -109,39 +113,33 @@ public final class Play {
     }
 
     // Returns the new total sample count.
-    private static double play(Global global, PlayerThread thread, URL url,
-        double previousSeconds, double skipSeconds)
+    private static void play(Global global, PlayerThread thread,
+        PlaylistEntry entry, double skipSeconds)
         throws IOException, InterruptedException {
-        try (var decoded0 = DecodedStream.open(url)) {
+        try (var decoded0 = DecodedStream.open(entry.url())) {
             var decoded = decoded0.reencode(global, thread)
                 .orElseGet(() -> {
                         System.err.format("%s: unsupported: %s%n",
-                            url, decoded0.format());
+                            entry.url(), decoded0.format());
                         System.exit(1);
                         return null;
                     });
+
+
             int sampleSize = decoded.format().frame().frameSizeInBytes();
             long sampleCount = decoded.sampleCount();
 
-            double newSeconds = previousSeconds
-                + (double) sampleCount / decoded.format().rate();
-            if (newSeconds < skipSeconds)
-                // The file is skipped completely.
-                return newSeconds;
 
             // Skip over the part that has already been played.
             long byteCount;
-            if (skipSeconds > previousSeconds) {
+            if (skipSeconds > 0.0) {
                 // Round to a whole frame/sample.
-                long skipSamples = (long) ((skipSeconds - previousSeconds)
-                    * decoded.format().rate());
+                long skipSamples =
+                    (long) (skipSeconds * decoded.format().rate());
                 byteCount = skipSamples * sampleSize;
                 decoded.in().skipNBytes(byteCount);
             } else
                 byteCount = 0;
-
-            PlaylistEntry entry = new PlaylistEntry(
-                url, previousSeconds, decoded.format(), sampleCount);
 
             byte[] blob = new byte[QueueItem.SampleData.SIZE];
             while (!global.quitRequested) {
@@ -183,8 +181,6 @@ public final class Play {
 
                 byteCount += blob.length;
             }
-
-            return newSeconds;
         }
     }
 }

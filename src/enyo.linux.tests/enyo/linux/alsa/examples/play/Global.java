@@ -24,7 +24,7 @@ final class Global {
     final Playlist staticPlaylist;
 
     // The playlist, as expanded by the discovery thread.
-    final LinkedBlockingQueue<URL> playlist = new LinkedBlockingQueue<>();
+    final GrowableList<PlaylistEntry> playlist = new GrowableList<>();
 
     // Last item in playlist.
     final static URL PLAYLIST_END_MARKER;
