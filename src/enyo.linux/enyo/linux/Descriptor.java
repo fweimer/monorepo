@@ -12,6 +12,31 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * A file descriptor.
+ *
+ * <h2>Notes on safety</h2>
+ *
+ * Creating descriptor objects is a potentially unsafe operation.
+ * Calling methods on descriptor objects can have arbitrary effects,
+ * depending on what underlying file descriptions these descriptors
+ * refer to.  This obviously applies to descriptors created using
+ * {@link #of(int)}, {@link #ofShared(int)}, and {@link #dup(int)}.
+ * In addition, methods such as
+ * {@link #open(Path,OpenFlag,OpenOrCreateFlag[])} may be used to
+ * open special files such as {@code /proc/self/mem}, where write
+ * method calls can have unpredictable effects.
+
+ * <p>The {@link #of(int)} method cannot verify that the caller
+ * currently owns the descriptor.  If an unowned descriptor is passed,
+ * using the returned descriptor object may interfere with the
+ * original use of the descriptor.  Furthermore, if the descriptor
+ * object becomes unreachable, the original descriptor will be closed
+ * eventually.  This can lead to race conditions because the same
+ * descriptor number may be used to identify a different file
+ * description.
+ *
+ * <p>With descriptor objects created using {@link #ofShared(int)},
+ * race conditions can happen if the original owner of the descriptor
+ * closes it while the descriptor object is still in use.
  */
 public final class Descriptor implements AutoCloseable {
     /**
@@ -22,12 +47,17 @@ public final class Descriptor implements AutoCloseable {
      *
      * If a descriptor 0, 1, 2, is passed, a shared descriptor object
      * is returned, which does not obtain ownership.  This prevents
-     * accidental closing of these standard descriptors.
+     * accidental closing of these standard descriptors.  Use
+     * {@link #ofShared(int)} if this behavior is required for other
+     * descriptor numbers.
      *
      * @param fd the descriptor to wrap
-     * @return a new descriptor which has ownership of the descriptor
-     *   {@code fd}, or the descriptors {@link #stdin()}, {@link #stdout()},
+     * @return a new descriptor which has ownership of the raw
+     *   descriptor {@code fd}, or the descriptors
+     *   {@link #stdin()}, {@link #stdout()},
      *   {@link #stderr()} (for raw descriptors 0, 1, 2)
+     * @throws IllegalArgumentException if {@code fd} is negative
+     * @see #ofShared(int)
      * @see #dup(int)
      */
     public static Descriptor of(int fd) {
@@ -44,7 +74,56 @@ public final class Descriptor implements AutoCloseable {
     }
 
     /**
+     * Creates a new shared wrapper for a descriptor.
+     *
+     * The caller is responsible for ensuring that the descriptor remains
+     * open while this descriptor object is used.
+     *
+     * <p>Closing the wrapper using {@link #close()} does not
+     * close the underlying file descriptor; the call is simply ignored.
+     *
+     * <p><b>Note:</b> For descriptors created by {@link #of(int)},
+     * locking during descriptor methods prevents file descriptor
+     * races even if {@link #close()} is called concurrently.  Due to
+     * the way raw file descriptors work, this does not happen for
+     * shared descriptors if the underlying descriptor is closed
+     * separately.
+     *
+     * @param fd the descriptor to wrap
+     * @return a new descriptor which does not have ownership of the raw
+     *   descriptor {@code fd}, or the descriptors
+     *   {@link #stdin()}, {@link #stdout()},
+     *   {@link #stderr()} (for raw descriptors 0, 1, 2)
+     * @throws IllegalArgumentException if {@code fd} is negative
+     * @see #of(int)
+     */
+    public static Descriptor ofShared(int fd) {
+        // The standard descriptors are shared even with of().
+        if (fd <= 2)
+            return of(fd);
+        return new Descriptor(fd, null);
+    }
+
+    /**
+     * Returns whether the descriptor is shared.
+     *
+     * The standard descriptors {@link #stdin()}, {@link #stdout()},
+     * {@link #stderr()} are shared, and so are descriptors created
+     * by {@link #ofShared(int)}.
+     *
+     * @return true if this descriptor is shared, otherwise false
+     */
+    public boolean isShared() {
+        // Special case.  CLOSED has no cleanable, but is not shared
+        // because it is not an open descriptor.
+        return cleanable == null && this != CLOSED;
+    }
+
+    /**
      * Creates a duplicated descriptor.
+     *
+     * See the documentation of {@link #dup()} for behavior of
+     * duplicated descriptors.
      *
      * @param fd the descriptor to duplicate
      * @return a new descriptor for a duplicate of {@code fd}
@@ -54,10 +133,36 @@ public final class Descriptor implements AutoCloseable {
     public static Descriptor dup(int fd) {
         int fd0 = RawSyscalls.dup(fd);
         try {
+            // This relies on RawSyscalls.dup(int) never producing 0, 1, 2.
             return of(fd0);
         } catch (Throwable e) {
             RawSyscalls.close(fd0);
             throw e;
+        }
+    }
+
+    /**
+     * Returns a separate descriptor object for the underlying file
+     * description.
+     *
+     * <p>Due to the way duplicating descriptors work, the new
+     * descriptor shares the underlying file description with the
+     * original descriptor.  For example, for regular files, both
+     * descriptors will have the same file offset: changing the offset
+     * via one descriptor affects the other.
+     *
+     * <p>The new descriptor needs to be closed independently using
+     * {@link #close()} (even if the original descriptor object was
+     * created using {@link #ofShared(int)}).
+     *
+     * @return the new descriptor object
+     */
+    public Descriptor dup() {
+        int fd = lock();
+        try {
+            return dup(fd);
+        } finally {
+            unlock();
         }
     }
 
@@ -167,13 +272,26 @@ public final class Descriptor implements AutoCloseable {
      *   regular file, operations cannot be canceled.
      * <li>Standard descriptors ({@link #stdin()}, {@link #stdout()},
      *   {@link #stderr()}) are not closed and the request is ignored.
+     * <li>Shared descriptors created using {@link #ofShared(int)} are not
+     *   closed.
      * <li>The descriptor is already closed.  This is not treated as an error.
      * </ul>
+     *
+     * If the descriptor is not closed, the underlying file descriptor
+     * is not cleared, and {@link #raw()} continues to return the original
+     * descriptor.  However, in the concurrent close scenario, the
+     * close request is posted, and the close may happen concurrently
+     * at any time.
+     *
      * @throws SyscallException the kernel reported an error during the
      *   close operation; note that the descriptor is still closed
      */
     @Override
     public void close() {
+        // This covers early descriptors and closed().
+        if (cleanable == null)
+            return;
+
         long oldValue;
         long newValue;
         do {
@@ -181,9 +299,6 @@ public final class Descriptor implements AutoCloseable {
             // Check covers -1 as well.
             if ((oldValue & State.CLOSING_MASK) != 0)
                 // Closing a closed descriptor is not an error.
-                return;
-            if ((oldValue & State.FD_MASK) <= 2)
-                // Standard descriptors cannot be closed.
                 return;
             // Increment the reference counter, so that a last
             // concurrent unlock() (that would do the actual close())
@@ -261,7 +376,13 @@ public final class Descriptor implements AutoCloseable {
     /**
      * Changes the blocking mode of this descriptor.
      *
-     * Not all descriptors support actual blocking mode.  For example,
+     * {@linkplain #dup() Duplicated descriptors} share the underlying
+     * file description, and the blocking mode is a property of the
+     * file description, not the descriptor.  Consequently, changing
+     * blocking mode of one descriptor automatically affects other
+     * descriptors with the same underlying file description.
+     *
+     * <p>Not all descriptors support actual blocking mode.  For example,
      * on regular files, non-blocking mode is equivalent to blocking
      * mode.  Reads do not fail with {@code EAGAIN} even if the data
      * is not yet available in the page cache.
@@ -744,11 +865,21 @@ public final class Descriptor implements AutoCloseable {
 
     @Override
     public String toString() {
-        long fd = state.fd.get();
-        if (fd < 0)
+        long fd0 = state.fd.get();
+        if (fd0 < 0)
             return "Descriptor()";
+        int fd = (int) fd0 & State.FD_MASK;
+        switch (fd) {
+            case 0: return "Descriptor.stdin()";
+            case 1: return "Descriptor.stdout()";
+            case 2: return "Descriptor.stderr()";
+        }
+        String prefix;
+        if (cleanable != null)
+            prefix = "Descriptor.of(" + fd + ")";
         else
-            return "Descriptor(" + (fd & State.FD_MASK) + ")";
+            prefix = "Descriptor.ofShared(";
+        return prefix + fd + ')';
     }
 
     /**
@@ -758,6 +889,9 @@ public final class Descriptor implements AutoCloseable {
      * and it may be closed concurrently.  The caller must not close
      * the returned descriptor because this object will close it eventually
      * (or it is one of the standard descriptors that must not be closed).
+     *
+     * <p>If you need a duplicate descriptor, consider using
+     * {@link #dup()} instead of calling {@code ofShared(raw())}.
      *
      * @return the raw file descriptor, or -1 if the descriptor is closed
      */
@@ -797,6 +931,9 @@ public final class Descriptor implements AutoCloseable {
             this.fd = new AtomicLong(fd);
         }
 
+        // Closes the descriptor.  This is never invoked for shared
+        // descriptors because there is no cleanable, and this method
+        // is only called via the cleanable.
         @Override
         public void run() {
             long fd0 = fd.get();
@@ -813,14 +950,20 @@ public final class Descriptor implements AutoCloseable {
         }
     }
 
+    // Creates a descriptor that auto-closes.  If no auto-closing
+    // is desired, use the Descriptor(int,Cleaner.Cleanable) constructor
+    // that does not install a cleanable.
     private Descriptor(int fd) {
         state = new State(fd);
-        // The standard descriptors are never closed and therefore do
-        // not need cleaner registration.
-        if (fd >= 3)
-            cleanable = cleaner.register(this, state);
-        else
-            cleanable = null;
+        cleanable = cleaner.register(this, state);
+    }
+
+    // Separate constructor that does not install the cleanable,
+    // for Descriptor#ofShared(int).  The nullCleanable argument
+    // must be null.
+    private Descriptor(int fd, Cleaner.Cleanable nullCleanable) {
+        state = new State(fd);
+        cleanable = null;
     }
 
     int lock() {
@@ -857,7 +1000,7 @@ public final class Descriptor implements AutoCloseable {
     }
 
     // Called for a descriptor that can be closed (so not
-    // CLOSED/STDIN/STDOUT/STDERR) after the current thread has
+    // CLOSED/STDIN/STDOUT/STDERR or shared) after the current thread has
     // obtained exclusive ownership, either after increment in close(),
     // or by being the last thread in unlock().
     private void closeAsOwner(int fd) {
@@ -882,9 +1025,9 @@ public final class Descriptor implements AutoCloseable {
     private final State state;
     private final Cleaner.Cleanable cleanable;
 
-    static private final Descriptor CLOSED = new Descriptor(-1);
-    static private final Descriptor STDIN = new Descriptor(0);
-    static private final Descriptor STDOUT = new Descriptor(1);
-    static private final Descriptor STDERR = new Descriptor(2);
+    static private final Descriptor CLOSED = new Descriptor(-1, null);
+    static private final Descriptor STDIN = new Descriptor(0, null);
+    static private final Descriptor STDOUT = new Descriptor(1, null);
+    static private final Descriptor STDERR = new Descriptor(2, null);
     static private final Cleaner cleaner = Cleaner.create();
 }

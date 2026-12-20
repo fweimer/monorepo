@@ -42,9 +42,49 @@ public final class TestDescriptor {
         t.examine(Descriptor.of(0)).isSame(Descriptor.stdin());
         t.examine(Descriptor.of(1)).isSame(Descriptor.stdout());
         t.examine(Descriptor.of(2)).isSame(Descriptor.stderr());
+        t.examine(Descriptor.ofShared(0)).isSame(Descriptor.stdin());
+        t.examine(Descriptor.ofShared(1)).isSame(Descriptor.stdout());
+        t.examine(Descriptor.ofShared(2)).isSame(Descriptor.stderr());
         t.examine(Descriptor.stdin().raw()).is(0);
         t.examine(Descriptor.stdout().raw()).is(1);
         t.examine(Descriptor.stderr().raw()).is(2);
+
+        // These should do nothing.
+        Descriptor.stdin().close();
+        Descriptor.stdout().close();
+        Descriptor.stderr().close();
+        Descriptor.stdin().blocking(); // Validates the descriptor is valid.
+        Descriptor.stdout().blocking();
+        Descriptor.stderr().blocking();
+
+        t.examine(Descriptor.of(0)).map(Descriptor::toString).is(
+            "Descriptor.stdin()");
+        t.examine(Descriptor.of(1)).map(Descriptor::toString).is(
+            "Descriptor.stdout()");
+        t.examine(Descriptor.of(2)).map(Descriptor::toString).is(
+            "Descriptor.stderr()");
+
+        // Duplicate should create a descriptor outside the standard range.
+        try (var d = Descriptor.stdin().dup()) {
+            t.examine(d)
+                .map(Descriptor::toString,
+                    e -> e.check(Checks.startsWith("Descriptor.of(")))
+                .mapToInt(Descriptor::raw)
+                .check(Checks.greaterThan(2));
+        }
+    }
+
+    @Test
+    public static void testOfShared(Testing t) {
+        t.examine(17)
+            .mapToObj(Descriptor::ofShared)
+            .map(Descriptor::toString)
+            .is("Descriptor.ofShared(17)");
+        t.examine(Descriptor.stdin()).map(Descriptor::isShared).is(true);
+        t.examine(Descriptor.closed()).map(Descriptor::isShared).is(false);
+        try (var d = Descriptor.stdin().dup()) {
+            t.examine(d).map(Descriptor::isShared).is(false);
+        }
     }
 
     @Test
@@ -223,6 +263,13 @@ public final class TestDescriptor {
             t.examine(d).map(Descriptor::blocking).is(false);
             t.examine(d.blocking(true)).isSame(d);
             t.examine(d).map(Descriptor::blocking).is(true);
+            // Duplicates share the O_NONBLOCK flag.
+            try (var d1 = d.dup()) {
+                t.examine(d1).map(Descriptor::blocking).is(true);
+                t.examine(d1.blocking(false)).isSame(d1);
+                t.examine(d).map(Descriptor::blocking).is(false);
+                t.examine(d1).map(Descriptor::blocking).is(false);
+            }
         }
         try (var d = Descriptor.open(Path.of("/dev/null"), OpenFlag.O_RDONLY,
                                      OpenFlag.O_NONBLOCK)) {
