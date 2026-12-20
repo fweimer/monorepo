@@ -20,17 +20,21 @@ final class Console {
     private boolean lastWasProgress;
     private ByteBuffer buffer;
     private final int clearLength;
+
+    private byte[] capHideCursor; // Set to null on first write.
+    private volatile byte[] capShowCursor;
+
     private final CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder()
         .onMalformedInput(CodingErrorAction.REPLACE)
         .onUnmappableCharacter(CodingErrorAction.REPLACE);
 
     Console() {
+        boolean tty = Descriptor.stderr().isatty();
         TermFile term = TermFile.current();
         byte[] carriageReturn =
             term.get(UntypedStringCapability.CARRIAGE_RETURN);
-        byte[] clearToEOL =
-            term.get(UntypedStringCapability.CLR_EOL);
-        if (carriageReturn != null && clearToEOL != null) {
+        byte[] clearToEOL = term.get(UntypedStringCapability.CLR_EOL);
+        if (tty && carriageReturn != null && clearToEOL != null) {
             clearLength = carriageReturn.length + clearToEOL.length;
             buffer = ByteBuffer.allocateDirect(clearLength + 16);
             buffer.put(carriageReturn);
@@ -38,6 +42,22 @@ final class Console {
         } else {
             clearLength = 0;
             buffer = ByteBuffer.allocateDirect(16);
+        }
+
+        byte[] capHideCursor = term.get(
+            UntypedStringCapability.CURSOR_INVISIBLE);
+        byte[] capShowCursor = term.get(UntypedStringCapability.CURSOR_NORMAL);
+        if (!tty || capHideCursor == null || capShowCursor == null) {
+            capHideCursor = null;
+            capShowCursor = null;
+        }
+        this.capHideCursor = capHideCursor;
+        this.capShowCursor = capShowCursor;
+
+        if (capHideCursor != null) {
+            var shutdownThread = new Thread(this::shutdownHandler);
+            shutdownThread.setName("Console shutdown thread");
+            Runtime.getRuntime().addShutdownHook(shutdownThread);
         }
     }
 
@@ -80,6 +100,11 @@ final class Console {
     private void beginWrite() {
         // Do not over write the clear sequence.
         buffer.clear().position(clearLength);
+        // Hide the cursor.
+        if (capHideCursor != null) {
+            Descriptor.stderr().write(capHideCursor);
+            capHideCursor = null;
+        }
     }
 
     private void endWrite() {
@@ -118,5 +143,10 @@ final class Console {
         buffer.flip();
         newBuffer.put(buffer);
         buffer = newBuffer;
+    }
+
+    private void shutdownHandler() {
+        if (capShowCursor != null)
+            Descriptor.stderr().write(capShowCursor);
     }
 }
