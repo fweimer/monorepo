@@ -9,6 +9,7 @@ import enyo.sound.pcm.PCMFormat;
 import java.nio.ByteBuffer;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Thread that streams samples to the ALSA device.
@@ -19,6 +20,9 @@ final class PlayerThread extends Thread {
     final ArrayBlockingQueue<QueueItem> queue;
     volatile QueueItem.SampleData current;
     volatile Throwable exception;
+    final ConcurrentLinkedQueue<Command> commands =
+        new ConcurrentLinkedQueue<>();
+    boolean suppressUnderflow;
 
     PlayerThread(Global global, PCM pcm) {
         super("Player");
@@ -54,10 +58,16 @@ final class PlayerThread extends Thread {
         queue = new ArrayBlockingQueue<>(queueLength);
     }
 
+    void skipForward(int playlistIndex) {
+        commands.offer(new SkipForward(playlistIndex));
+    }
+
     @Override
     public void run() {
         PCMFormat pcmFormat = null;
         ByteBuffer buffer = null;
+
+        Command pendingCommand = null;
 
         try {
             while (!global.quitRequested) {
@@ -78,6 +88,22 @@ final class PlayerThread extends Thread {
                         continue;
                     }
                     item = (QueueItem.SampleData) item0;
+                }
+
+                if (pendingCommand == null)
+                    pendingCommand = commands.poll();
+                switch (pendingCommand) {
+                case null:
+                    break;
+                case SkipForward(int idx):
+                    if (item.entry().index() < idx)
+                        continue;
+                    // After skipping, there is an expected delay
+                    // until the data is available.  Skipping introduces
+                    // a glitch anyway.
+                    suppressUnderflow = true;
+                    pendingCommand = null;
+                    break;
                 }
 
                 // Do not use queuing with the reporter thread, to
@@ -163,13 +189,17 @@ final class PlayerThread extends Thread {
     // capacity.
     private void play(ByteBuffer buffer) {
         buffer.flip();
-        while (buffer.hasRemaining())
+        while (buffer.hasRemaining()) {
             try {
                 pcm.writeInterleaved(buffer);
             } catch (UnderflowException e) {
-                global.underflows.incrementAndGet();
+                if (!suppressUnderflow)
+                    global.underflows.incrementAndGet();
                 pcm.prepare();
             }
+            // After playing any data, further underflows should be reported.
+            suppressUnderflow = false;
+        }
         buffer.clear();
     }
 
@@ -180,4 +210,7 @@ final class PlayerThread extends Thread {
             play(buffer);
         pcm.drain();
     }
+
+    private sealed interface Command { }
+    private record SkipForward(int playlistIndex) implements Command { }
 }

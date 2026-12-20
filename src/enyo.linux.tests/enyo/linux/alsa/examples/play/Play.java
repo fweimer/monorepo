@@ -66,12 +66,12 @@ public final class Play {
     private static void play(PCM pcm, Playlist playlist)
         throws IOException, InterruptedException {
         Global global = new Global(playlist);
-        new KeyboardThread(global).start();
 
         DiscoveryThread discovery = new DiscoveryThread(global);
         discovery.start();
         PlayerThread player = new PlayerThread(global, pcm);
         player.start();
+        new KeyboardThread(global, player).start();
         ReporterThread reporter = new ReporterThread(global, player);
         reporter.start();
 

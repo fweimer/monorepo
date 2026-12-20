@@ -4,14 +4,16 @@ import enyo.linux.Descriptor;
 
 final class KeyboardThread extends Thread {
     private final Global global;
+    private final PlayerThread player;
 
-    KeyboardThread(Global global) {
+    KeyboardThread(Global global, PlayerThread player) {
         super("Keyboard input thread");
 
         // This thread does not block process exit.
         setDaemon(true);
 
         this.global = global;
+        this.player = player;
     }
 
     @Override
@@ -31,10 +33,21 @@ final class KeyboardThread extends Thread {
             if (fd.read(buf) == 0)
                 return;
             switch (buf[0]) {
-                case 'q':
-                    global.quitRequested = true;
-                    return;
+            case 'q':
+                global.quitRequested = true;
+                return;
+            case 'n':
+                player.skipForward(currentPlaylistIndex() + 1);
+                break;
             }
         }
+    }
+
+    // The index of the current playlist item.
+    private int currentPlaylistIndex() {
+        var item = player.current;
+        if (item == null)
+            return 0;
+        return item.entry().index();
     }
 }

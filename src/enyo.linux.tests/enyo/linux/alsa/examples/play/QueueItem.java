@@ -5,9 +5,7 @@ import enyo.sound.pcm.PCMFormat;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-sealed interface QueueItem
-    permits QueueItem.MarkerEnd, QueueItem.SampleData,
-    QueueItem.FindTransformation {
+sealed interface QueueItem {
     // Marks the end of the data stream and requests that the
     // player thread shuts down.
     static final QueueItem MARKER_END = new MarkerEnd();
