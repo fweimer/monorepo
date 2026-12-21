@@ -24,17 +24,33 @@ final class KeyboardThread extends Thread {
         if (!fd.isatty())
             return;
 
-        loop(fd);
+        try {
+            loop(fd);
+        } catch (InterruptedException e) {
+            interrupt();
+        }
     }
 
-    private void loop(Descriptor fd) {
+    private void loop(Descriptor fd) throws InterruptedException {
         byte[] buf = new byte[1];
         while (true) {
             if (fd.read(buf) == 0)
                 return;
             switch (buf[0]) {
             case 'q':
-                global.quitRequested = true;
+                var s = global.state.compareAndExchange(
+                    Global.State.RUNNING, Global.State.QUITTING);
+                // If RUNNING, let the main thread handle clearing the
+                // queue.  If we clear the queue here, the player
+                // thread might suddenly jump forward to newly
+                // submitted sample data.
+                if (s == Global.State.EXITING) {
+                    // The main thread is waiting for the player
+                    // thread to exit.  Clear the queue and post the
+                    // marker to trigger that.
+                    player.queue.clear();
+                    player.queue.put(QueueItem.MARKER_END);
+                }
                 return;
             case 'n':
                 player.skipForward(currentPlaylistIndex() + 1);

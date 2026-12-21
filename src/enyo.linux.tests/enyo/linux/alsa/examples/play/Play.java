@@ -90,17 +90,18 @@ public final class Play {
                     continue;
                 play(global, player, entry,
                     skipSeconds - entry.playlistSecondsOffset());
-                if (global.quitRequested)
+                if (global.state.getOpaque() != Global.State.RUNNING)
                     break;
             }
             if (player.exception == null) {
-                // Clearing the queue makes the player thread exit
-                // more quickly.  Do this only if we are quitting,
-                // otherwise the output will be truncated.
-                if (global.quitRequested)
+                var s = global.state.compareAndExchange(
+                    Global.State.RUNNING, Global.State.EXITING);
+                // If QUITTING, clear the queue to exit more quickly.
+                if (s == Global.State.QUITTING)
                     player.queue.clear();
                 player.queue.put(QueueItem.MARKER_END);
             }
+            // This may block in the EXITING state.
             player.join();
             {
                 Throwable exc = player.exception;
@@ -116,8 +117,7 @@ public final class Play {
         } finally {
             reporter.interrupt();
             reporter.join();
-            if (global.quitRequested)
-                discovery.interrupt();
+            discovery.interrupt();
             discovery.join();
         }
     }
@@ -154,7 +154,7 @@ public final class Play {
                 byteCount = 0;
 
             byte[] blob = new byte[QueueItem.SampleData.SIZE];
-            while (!global.quitRequested) {
+            while (global.state.getOpaque() == Global.State.RUNNING) {
                 var buffer = decoded.in().fillBuffer(0);
                 if (!buffer.hasRemaining()) {
                     break;

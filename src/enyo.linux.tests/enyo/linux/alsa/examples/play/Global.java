@@ -6,6 +6,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Global state of the player.
@@ -49,8 +50,19 @@ final class Global {
     // Error messages to be printed by the reporter thread.
     final LinkedBlockingQueue<String> errors = new LinkedBlockingQueue<>();
 
-    // Set by the keyboard thread if termination is requested.  This
-    // is acted upon by the main thread, which will stop queuing
-    // samples and cause the player thread to exit.
-    volatile boolean quitRequested;
+    enum State {
+        // Decoding is running, so is playback.  Discovery may still
+        // be in progress.
+        RUNNING,
+        // Decoding has completed.  Playback is running.  Discovery
+        // must have completed, otherwise there would be more to decode.
+        // The transition from RUNNING to EXITING is triggered by the
+        // main/decoder thread.
+        EXITING,
+        // The user has requested termination.  This transition is
+        // triggered by the keyboard thread.
+        QUITTING;
+    };
+    final AtomicReference<State> state =
+        new AtomicReference<>(State.RUNNING);
 }
