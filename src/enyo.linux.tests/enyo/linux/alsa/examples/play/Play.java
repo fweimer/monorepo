@@ -114,17 +114,19 @@ public final class Play {
 
     // Returns the new total sample count.
     private static void play(Global global, PlayerThread thread,
-        PlaylistEntry entry, double skipSeconds)
+        PlaylistEntry entry0, double skipSeconds)
         throws IOException, InterruptedException {
-        try (var decoded0 = DecodedStream.open(entry.url())) {
+        try (var decoded0 = DecodedStream.open(entry0.url())) {
             var decoded = decoded0.reencode(global, thread)
                 .orElseGet(() -> {
                         System.err.format("%s: unsupported: %s%n",
-                            entry.url(), decoded0.format());
+                            entry0.url(), decoded0.format());
                         System.exit(1);
                         return null;
                     });
 
+            // Apply the reencoding to the playlist entry.
+            var entry = entry0.withFormat(decoded.format());
 
             int sampleSize = decoded.format().frame().frameSizeInBytes();
             long sampleCount = decoded.sampleCount();
