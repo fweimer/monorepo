@@ -49,6 +49,8 @@ final class Global {
     // Error messages to be printed by the reporter thread.
     final LinkedBlockingQueue<String> errors = new LinkedBlockingQueue<>();
 
-    // Set by the keyboard thread if termination is requested.
+    // Set by the keyboard thread if termination is requested.  This
+    // is acted upon by the main thread, which will stop queuing
+    // samples and cause the player thread to exit.
     volatile boolean quitRequested;
 }

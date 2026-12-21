@@ -70,7 +70,7 @@ final class PlayerThread extends Thread {
         Command pendingCommand = null;
 
         try {
-            while (!global.quitRequested) {
+            while (true) {
                 QueueItem.SampleData item;
                 {
                     QueueItem item0 = queue.take();

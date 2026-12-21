@@ -90,9 +90,17 @@ public final class Play {
                     continue;
                 play(global, player, entry,
                     skipSeconds - entry.playlistSecondsOffset());
+                if (global.quitRequested)
+                    break;
             }
-            if (player.exception == null)
+            if (player.exception == null) {
+                // Clearing the queue makes the player thread exit
+                // more quickly.  Do this only if we are quitting,
+                // otherwise the output will be truncated.
+                if (global.quitRequested)
+                    player.queue.clear();
                 player.queue.put(QueueItem.MARKER_END);
+            }
             player.join();
             {
                 Throwable exc = player.exception;
@@ -108,6 +116,8 @@ public final class Play {
         } finally {
             reporter.interrupt();
             reporter.join();
+            if (global.quitRequested)
+                discovery.interrupt();
             discovery.join();
         }
     }
