@@ -1,5 +1,7 @@
 package enyo.linux.alsa.examples.play;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.ArrayList;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -99,8 +101,21 @@ final class GrowableList<T> {
         }
     }
 
+    public boolean isFrozen() {
+        return (boolean) FROZEN.getOpaque(this);
+    }
+
     private final ArrayList<T> list = new ArrayList<>();
     private final ReentrantLock lock = new ReentrantLock();
     private final Condition change = lock.newCondition();
     private boolean frozen;
+    private static final VarHandle FROZEN;
+    static {
+        try {
+            FROZEN = MethodHandles.lookup()
+                .findVarHandle(GrowableList.class, "frozen", boolean.class);
+        } catch (Exception e ) {
+            throw new InternalError(e);
+        }
+    }
 }
