@@ -91,7 +91,10 @@ final class ReporterThread extends Thread {
 
             if (current == last)
                 continue;
-            if (last == null || !current.entry().equals(last.entry())) {
+            // Compare the index, so that rate conversion is handled (which
+            // changes the entry).
+            if (last == null
+                || current.entry().index() != last.entry().index()) {
                 outputNewPath(current.entry());
                 lastSeconds = -1; // Trigger timestamp update.
             }
