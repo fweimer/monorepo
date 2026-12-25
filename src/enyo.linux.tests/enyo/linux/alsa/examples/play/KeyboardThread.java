@@ -43,6 +43,9 @@ final class KeyboardThread extends Thread {
             case 'L':
                 handleShowPlaylist();
                 break;
+            case 'f':
+                handleForward();
+                break;
             case 'n':
                 if (!handleNext()) {
                     handleQuit();
@@ -90,6 +93,14 @@ final class KeyboardThread extends Thread {
         }
     }
 
+
+    private void handleForward() throws InterruptedException {
+        var current = currentEntryAsSkipRequest();
+        global.skipRequest.set(current.withOffsetInSeconds(
+                current.offsetInSeconds() + 5.0)
+            .normalize(global));
+    }
+
     private boolean handleNext() throws InterruptedException {
         int index = currentEntry().index() + 1;
         if (global.playlist.sizeGreaterThan(index)) {
@@ -116,12 +127,17 @@ final class KeyboardThread extends Thread {
     }
 
     private PlaylistEntry currentEntry() throws InterruptedException {
+        return currentEntryAsSkipRequest().entry();
+    }
+
+    private SkipRequest currentEntryAsSkipRequest()
+        throws InterruptedException {
         var pending = global.skipRequest.get();
         if (pending != null)
-            return pending.entry();
+            return pending;
         var current = player.current;
         if (current != null)
-            return current.entry();
-        return global.playlist.get(0);
+            return new SkipRequest(current);
+        return new SkipRequest(global.playlist.get(0));
     }
 }
