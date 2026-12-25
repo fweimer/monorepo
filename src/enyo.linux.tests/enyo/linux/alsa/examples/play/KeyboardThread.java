@@ -38,25 +38,19 @@ final class KeyboardThread extends Thread {
                 return;
             switch (buf[0]) {
             case 'q':
-                var s = global.state.compareAndExchange(
-                    Global.State.RUNNING, Global.State.QUITTING);
-                // If RUNNING, let the main thread handle clearing the
-                // queue.  If we clear the queue here, the player
-                // thread might suddenly jump forward to newly
-                // submitted sample data.
-                if (s == Global.State.EXITING) {
-                    // The main thread is waiting for the player
-                    // thread to exit.  Clear the queue and post the
-                    // marker to trigger that.
-                    player.queue.clear();
-                    player.queue.put(QueueItem.MARKER_END);
-                }
+                handleQuit();
                 return;
             case 'L':
                 handleShowPlaylist();
                 break;
             case 'n':
                 player.skipForward(currentPlaylistIndex() + 1);
+                break;
+            case 'N':
+                if (!handleNextFolder()) {
+                    handleQuit();
+                    return;
+                }
                 break;
             }
         }
@@ -70,6 +64,20 @@ final class KeyboardThread extends Thread {
         return item.entry().index();
     }
 
+    private void handleQuit() throws InterruptedException {
+        var s = global.state.compareAndExchange(
+            Global.State.RUNNING, Global.State.QUITTING);
+        // If RUNNING, let the main thread handle clearing the queue.
+        // If we clear the queue here, the player thread might
+        // suddenly jump forward to newly submitted sample data.
+        if (s == Global.State.EXITING) {
+            // The main thread is waiting for the player thread to
+            // exit.  Clear the queue and post the marker to trigger that.
+            player.queue.clear();
+            player.queue.put(QueueItem.MARKER_END);
+        }
+    }
+
     private void handleShowPlaylist() throws InterruptedException {
         var playlist = global.playlist;
         for (int i = 0; playlist.sizeGreaterThan(i); ++i) {
@@ -77,5 +85,23 @@ final class KeyboardThread extends Thread {
             global.messages.add(String.format("%d. %s",
                     i, e.location().uri()));
         }
+    }
+
+    private boolean handleNextFolder() throws InterruptedException {
+        var current = player.current;
+        if (current == null)
+            // No item yet, ignore the request.
+            return true;
+        var location = current.entry().location();
+        for (int i = current.entry().index() + 1;
+             global.playlist.sizeGreaterThan(i);
+             ++i) {
+            var e = global.playlist.get(i);
+            if (!e.location().hasSameFolder(location)) {
+                player.skipForward(e.index());
+                return true;
+            }
+        }
+        return false;
     }
 }
