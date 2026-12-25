@@ -70,6 +70,21 @@ final class GrowableList<T> {
     }
 
     /**
+     * Returns the current size of the list.
+     * Unlike {@link #size()}, this does not block until the list
+     * is frozen.
+     * @return the current list size, a nonnegative integer
+     */
+    public int partialSize() {
+        lock.lock();
+        try {
+            return list.size();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * Adds an element to the end of the list.
      */
     public void add(T object) {
