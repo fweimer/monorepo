@@ -59,8 +59,8 @@ final class DiscoveryThread extends Thread {
                     // Only this thread is writing to global.totalSeconds,
                     // so no synchronization is needed.
                     global.totalSeconds += length;
-                    ple = new PlaylistEntry(count,
-                        uri, currentSeconds, decoded.format(), sampleCount);
+                    ple = new PlaylistEntry(count, Location.of(uri),
+                        currentSeconds, decoded.format(), sampleCount);
                     currentSeconds += length;
                 } catch (FlacException e) {
                     global.messages.add(

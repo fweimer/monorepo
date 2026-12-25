@@ -148,7 +148,7 @@ final class ReporterThread extends Thread {
             shortened -> String.format("info: %s/%s",
                 pathPlaceholder(), shortened))
             .orElseGet(() -> String.format(
-                    "info: %s", current.entry().uri()));
+                    "info: %s", current.entry().location().uri()));
         console.writeMessage(msg);
     }
 
@@ -169,12 +169,12 @@ final class ReporterThread extends Thread {
     // is available.
     private Optional<String> abbreviatedURL(QueueItem.SampleData current) {
         try {
-            var url = current.entry().uri().toURL();
+            var url = current.entry().location().uri().toURL();
             String spec = getAbbreviatedSpec(url);
             // Prepent "./" to avoid interpreting file names containing
             // ':' as having a schema component.
             if (last != null && spec != null
-                && last.entry().uri().resolve("./" + spec).toURL()
+                && last.entry().location().uri().resolve("./" + spec).toURL()
                 .equals(url))
                 return Optional.of(spec);
         } catch (MalformedURLException e) {

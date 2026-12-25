@@ -4,7 +4,7 @@ import enyo.sound.pcm.PCMFormat;
 
 import java.net.URI;
 
-record PlaylistEntry(int index, URI uri, double playlistSecondsOffset,
+record PlaylistEntry(int index, Location location, double playlistSecondsOffset,
     PCMFormat format, long sampleLength) {
     double lengthInSeconds() {
         return (double) sampleLength() / format().rate();
@@ -15,7 +15,7 @@ record PlaylistEntry(int index, URI uri, double playlistSecondsOffset,
      */
     PlaylistEntry withFormat(PCMFormat newFormat) {
         // Assume that changing formats does not change sample count.
-        return new PlaylistEntry(index(), uri(), playlistSecondsOffset(),
+        return new PlaylistEntry(index(), location(), playlistSecondsOffset(),
                                  newFormat, sampleLength());
     }
 }

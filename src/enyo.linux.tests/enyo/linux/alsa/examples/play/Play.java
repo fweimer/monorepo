@@ -119,11 +119,11 @@ public final class Play {
     private static void play(Global global, PlayerThread thread,
         PlaylistEntry entry0, double skipSeconds)
         throws IOException, InterruptedException {
-        try (var decoded0 = DecodedStream.open(entry0.uri())) {
+        try (var decoded0 = DecodedStream.open(entry0.location().uri())) {
             var decoded = decoded0.reencode(global, thread)
                 .orElseGet(() -> {
                         System.err.format("%s: unsupported: %s%n",
-                            entry0.uri(), decoded0.format());
+                            entry0.location().uri(), decoded0.format());
                         System.exit(1);
                         return null;
                     });

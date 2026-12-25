@@ -74,7 +74,8 @@ final class KeyboardThread extends Thread {
         var playlist = global.playlist;
         for (int i = 0; playlist.sizeGreaterThan(i); ++i) {
             var e = playlist.get(i);
-            global.messages.add(String.format("%d. %s", i, e.uri()));
+            global.messages.add(String.format("%d. %s",
+                    i, e.location().uri()));
         }
     }
 }
