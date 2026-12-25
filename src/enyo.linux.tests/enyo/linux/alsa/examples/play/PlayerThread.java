@@ -20,8 +20,6 @@ final class PlayerThread extends Thread {
     final ArrayBlockingQueue<QueueItem> queue;
     volatile QueueItem.SampleData current;
     volatile Throwable exception;
-    final ConcurrentLinkedQueue<Command> commands =
-        new ConcurrentLinkedQueue<>();
     boolean suppressUnderflow;
 
     PlayerThread(Global global, PCM pcm) {
@@ -58,16 +56,10 @@ final class PlayerThread extends Thread {
         queue = new ArrayBlockingQueue<>(queueLength);
     }
 
-    void skipForward(int playlistIndex) {
-        commands.offer(new SkipForward(playlistIndex));
-    }
-
     @Override
     public void run() {
         PCMFormat pcmFormat = null;
         ByteBuffer buffer = null;
-
-        Command pendingCommand = null;
 
         try {
             while (true) {
@@ -90,20 +82,23 @@ final class PlayerThread extends Thread {
                     item = (QueueItem.SampleData) item0;
                 }
 
-                if (pendingCommand == null)
-                    pendingCommand = commands.poll();
-                switch (pendingCommand) {
-                case null:
-                    break;
-                case SkipForward(int idx):
-                    if (item.entry().index() < idx)
-                        continue;
-                    // After skipping, there is an expected delay
-                    // until the data is available.  Skipping introduces
-                    // a glitch anyway.
-                    suppressUnderflow = true;
-                    pendingCommand = null;
-                    break;
+                {
+                    var skipRequest = global.skipRequest.getOpaque();
+                    if (skipRequest != null) {
+                        if (item.entry().index() < skipRequest.entry().index())
+                            continue;
+                        if (item.entry() == skipRequest.entry()) {
+                            long sample = (long) (skipRequest.offsetInSeconds()
+                                * item.entry().format().rate());
+                            if (item.entrySampleOffset() < sample)
+                                continue;
+                        }
+                        // After skipping, there is an expected delay
+                        // until the data is available.  Skipping introduces
+                        // a glitch anyway.
+                        suppressUnderflow = true;
+                        global.skipRequest.set(null);
+                    }
                 }
 
                 // Do not use queuing with the reporter thread, to
@@ -210,7 +205,4 @@ final class PlayerThread extends Thread {
             play(buffer);
         pcm.drain();
     }
-
-    private sealed interface Command { }
-    private record SkipForward(int playlistIndex) implements Command { }
 }

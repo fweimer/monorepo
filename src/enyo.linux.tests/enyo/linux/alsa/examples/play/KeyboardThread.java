@@ -44,7 +44,10 @@ final class KeyboardThread extends Thread {
                 handleShowPlaylist();
                 break;
             case 'n':
-                player.skipForward(currentPlaylistIndex() + 1);
+                if (!handleNext()) {
+                    handleQuit();
+                    return;
+                }
                 break;
             case 'N':
                 if (!handleNextFolder()) {
@@ -87,21 +90,38 @@ final class KeyboardThread extends Thread {
         }
     }
 
-    private boolean handleNextFolder() throws InterruptedException {
-        var current = player.current;
-        if (current == null)
-            // No item yet, ignore the request.
+    private boolean handleNext() throws InterruptedException {
+        int index = currentEntry().index() + 1;
+        if (global.playlist.sizeGreaterThan(index)) {
+            global.skipRequest.set(new SkipRequest(
+                    global.playlist.get(index)));
             return true;
-        var location = current.entry().location();
-        for (int i = current.entry().index() + 1;
+        }
+        return false;
+    }
+
+    private boolean handleNextFolder() throws InterruptedException {
+        var current = currentEntry();
+        var location = current.location();
+        for (int i = current.index() + 1;
              global.playlist.sizeGreaterThan(i);
              ++i) {
             var e = global.playlist.get(i);
             if (!e.location().hasSameFolder(location)) {
-                player.skipForward(e.index());
+                global.skipRequest.set(new SkipRequest(e));
                 return true;
             }
         }
         return false;
+    }
+
+    private PlaylistEntry currentEntry() throws InterruptedException {
+        var pending = global.skipRequest.get();
+        if (pending != null)
+            return pending.entry();
+        var current = player.current;
+        if (current != null)
+            return current.entry();
+        return global.playlist.get(0);
     }
 }

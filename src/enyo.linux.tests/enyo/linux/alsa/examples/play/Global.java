@@ -57,4 +57,6 @@ final class Global {
     };
     final AtomicReference<State> state =
         new AtomicReference<>(State.RUNNING);
+
+    final AtomicReference<SkipRequest> skipRequest = new AtomicReference<>();
 }
