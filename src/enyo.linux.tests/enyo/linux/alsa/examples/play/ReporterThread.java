@@ -107,6 +107,8 @@ final class ReporterThread extends Thread {
                 appendMS(fullCurrentSeconds);
                 stringBuilder.append(" of ");
                 appendMS(fullTotalSeconds);
+                if (!global.playlist.isFrozen())
+                    stringBuilder.append('+');
                 stringBuilder.append(" (");
                 appendMS(fullRemainingSeconds);
                 stringBuilder.append(')');
