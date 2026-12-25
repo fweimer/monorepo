@@ -8,7 +8,7 @@ import enyo.sound.pcm.PCMFormat;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URL;
+import java.net.URI;
 import java.net.URLConnection;
 import java.nio.ByteBuffer;
 import java.util.Optional;
@@ -20,8 +20,8 @@ record DecodedStream(BufferInput in, PCMFormat format,
         in.close();
     }
 
-    static DecodedStream open(URL url) throws IOException {
-        URLConnection conn = url.openConnection();
+    static DecodedStream open(URI uri) throws IOException {
+        URLConnection conn = uri.toURL().openConnection();
         InputStream in = conn.getInputStream();
         try {
             var result = open0(conn, in);

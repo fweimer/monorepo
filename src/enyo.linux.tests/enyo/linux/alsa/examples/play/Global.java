@@ -3,7 +3,6 @@ package enyo.linux.alsa.examples.play;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -28,14 +27,7 @@ final class Global {
     final GrowableList<PlaylistEntry> playlist = new GrowableList<>();
 
     // Last item in playlist.
-    final static URL PLAYLIST_END_MARKER;
-    static {
-        try {
-            PLAYLIST_END_MARKER = new URI("file:///").toURL();
-        } catch (MalformedURLException | URISyntaxException e) {
-            throw new InternalError(e);
-        }
-    }
+    final static URI PLAYLIST_END_MARKER= URI.create("file:///");
 
     // This is updated by the discovery thread as more playlist
     // entries are discovered.  It is used by the reporter thread

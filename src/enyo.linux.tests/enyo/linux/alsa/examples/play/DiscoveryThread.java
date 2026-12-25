@@ -6,7 +6,7 @@ import enyo.sound.flac.FlacException;
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.net.URL;
+import java.net.URI;
 import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,19 +33,19 @@ final class DiscoveryThread extends Thread {
         global.playlist.freeze();
     }
 
-    private void expandList(List<? extends URL> unsorted) {
-        for (URL url : sorted(unsorted)) {
+    private void expandList(List<? extends URI> unsorted) {
+        for (URI uri : sorted(unsorted)) {
             {
-                var directoryFile = getDirectory(url);
+                var directoryFile = getDirectory(uri);
                 if (directoryFile != null) {
                     expandDirectory(directoryFile);
                     continue;
                 }
             }
             try {
-                var conn = url.openConnection();
+                var conn = uri.toURL().openConnection();
                 if (isHtml(conn)) {
-                    var list = parseHtml(url, conn);
+                    var list = parseHtml(uri, conn);
                     conn.getInputStream().close();
                     expandList(list);
                     continue;
@@ -60,11 +60,11 @@ final class DiscoveryThread extends Thread {
                     // so no synchronization is needed.
                     global.totalSeconds += length;
                     ple = new PlaylistEntry(count,
-                        url, currentSeconds, decoded.format(), sampleCount);
+                        uri, currentSeconds, decoded.format(), sampleCount);
                     currentSeconds += length;
                 } catch (FlacException e) {
                     global.messages.add(
-                        "error: " + url + ": unrecognized file format");
+                        "error: " + uri + ": unrecognized file format");
                     continue;
                 } finally {
                     conn.getInputStream().close();
@@ -79,7 +79,7 @@ final class DiscoveryThread extends Thread {
 
     private void expandDirectory(File directory) {
         expandList(Arrays.stream(directory.listFiles())
-            .map(IOFunction.of(file -> file.toURI().toURL()))
+            .map(file -> file.toURI())
             .toList());
     }
 
@@ -94,13 +94,13 @@ final class DiscoveryThread extends Thread {
         return html.equals(ctype.substring(0, semicolon).trim());
     }
 
-    private static List<URL> parseHtml(
-        URL url, URLConnection conn) throws IOException {
+    private static List<URI> parseHtml(
+        URI uri, URLConnection conn) throws IOException {
         var in = conn.getInputStream();
         String pattern = "<a href=\"";
         int patternIdx = 0;
         var sb = new StringBuilder();
-        var result = new ArrayList<URL>();
+        var result = new ArrayList<URI>();
         OUTER: while (true) {
             int b = in.read();
             if (b < 0)
@@ -132,8 +132,7 @@ final class DiscoveryThread extends Thread {
                     && !href.startsWith("/")
                     && !href.isEmpty())
                     try {
-                        var suburl = conn.getURL().toURI()
-                            .resolve(href).toURL();
+                        var suburl = conn.getURL().toURI().resolve(href);
                         result.add(suburl);
                     } catch (URISyntaxException e) {
                         throw new IOException(e);
@@ -144,14 +143,14 @@ final class DiscoveryThread extends Thread {
         return result;
     }
 
-    private static <T extends URL> List<T> sorted(List<T> urls) {
+    private static <T extends URI> List<T> sorted(List<T> urls) {
         return urls.stream()
             .sorted((a, b) -> basename(a).compareTo(basename(b)))
             .toList();
     }
 
-    private static String basename(URL url) {
-        String path = url.getPath();
+    private static String basename(URI url) {
+        String path = url.getRawPath();
         if (path.isEmpty()) {
             int slash = path.lastIndexOf('/');
             if (slash < path.length())
@@ -160,15 +159,12 @@ final class DiscoveryThread extends Thread {
         return url.toString();
     }
 
-    private static File getDirectory(URL url) {
-        if ("file".equals(url.getProtocol()))
-            try {
-                var file = new File(url.toURI());
-                if (file.isDirectory())
-                    return file;
-            } catch (URISyntaxException e) {
-                // Treat as non-directory.
-            }
+    private static File getDirectory(URI uri) {
+        if ("file".equals(uri.getScheme())) {
+            var file = new File(uri);
+            if (file.isDirectory())
+                return file;
+        }
         return null;
     }
 

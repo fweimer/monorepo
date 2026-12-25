@@ -15,7 +15,6 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.Channels;
@@ -34,7 +33,7 @@ final class Playlist {
     /**
      * Initializes the playlist file to start at zero.
      */
-    Playlist(List<URL> files) throws IOException {
+    Playlist(List<URI> files) throws IOException {
         list = List.copyOf(files);
         buffer = writePlayList(config(), files);
     }
@@ -74,18 +73,12 @@ final class Playlist {
 
             list = List.copyOf(ObjectSequences.readList(
                     new DataInputStream(new ByteArrayInputStream(blob)),
-                    in0 -> {
-                        try {
-                            return new URI(ObjectSequences.readString(in0)).toURL();
-                        } catch (URISyntaxException e) {
-                            throw new UncheckedIOException(new IOException (e));
-                        }
-                    }));
+                    in0 -> URI.create(ObjectSequences.readString(in0))));
             buffer = mapOffset(ch);
         }
     }
 
-    List<URL> files() {
+    List<URI> files() {
         return list;
     }
 
@@ -108,7 +101,7 @@ final class Playlist {
     private final static String PLAYLIST_MARKER =
         "enyo.sound.tools.Play playlist file\n";
 
-    private static ByteBuffer writePlayList(Config config, List<URL> files)
+    private static ByteBuffer writePlayList(Config config, List<URI> files)
         throws IOException {
         // Construct the serialized version of the playlist.
         byte[] blob;
@@ -153,7 +146,7 @@ final class Playlist {
             PLAYLIST_MARKER.length(), 4);
     }
 
-    private final List<URL> list;
+    private final List<URI> list;
     private final ByteBuffer buffer;
 
     // Used to update the play offset in the buffer.

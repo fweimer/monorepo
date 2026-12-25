@@ -13,7 +13,6 @@ import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.net.URLConnection;
 import java.nio.Buffer;
 import java.nio.ByteOrder;
@@ -43,24 +42,18 @@ public final class Play {
                 // Set a new playlist.
                 playlist = new Playlist(
                     Arrays.asList(args).subList(1, args.length)
-                    .stream().map(Play::argToURL).toList());
+                    .stream().map(Play::argToURI).toList());
             play(pcm, playlist);
         }
     }
 
-    private static URL argToURL(String arg) {
+    private static URI argToURI(String arg) {
         var file = new File(arg);
-        try {
-            if (arg.indexOf(':') < 0 // No schema part.
-                || file.exists())
-                return file.toURI().toURL();
-            else
-                return new URI(arg).toURL();
-        } catch (MalformedURLException e) {
-            throw new UncheckedIOException(e);
-        } catch (URISyntaxException e) {
-            throw new UncheckedIOException(new IOException(e));
-        }
+        if (arg.indexOf(':') < 0 // No schema part.
+            || file.exists())
+            return file.toURI();
+        else
+            return URI.create(arg);
     }
 
     private static void play(PCM pcm, Playlist playlist)
@@ -126,11 +119,11 @@ public final class Play {
     private static void play(Global global, PlayerThread thread,
         PlaylistEntry entry0, double skipSeconds)
         throws IOException, InterruptedException {
-        try (var decoded0 = DecodedStream.open(entry0.url())) {
+        try (var decoded0 = DecodedStream.open(entry0.uri())) {
             var decoded = decoded0.reencode(global, thread)
                 .orElseGet(() -> {
                         System.err.format("%s: unsupported: %s%n",
-                            entry0.url(), decoded0.format());
+                            entry0.uri(), decoded0.format());
                         System.exit(1);
                         return null;
                     });
