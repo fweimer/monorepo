@@ -2,7 +2,6 @@ package enyo.linux.alsa.examples.play;
 
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -40,6 +39,14 @@ final class ReporterThread extends Thread {
 
     @Override
     public void run() {
+        try {
+            run0();
+        } catch (InterruptedException e) {
+            interrupt();
+        }
+    }
+
+    private void run0() throws InterruptedException {
         long lastSeconds = -1;
         long lastUnderflows = 0;
 
@@ -85,7 +92,7 @@ final class ReporterThread extends Thread {
             if (current == last)
                 continue;
             if (last == null || current.entry() != last.entry()) {
-                outputNewPath(current);
+                outputNewPath(current.entry());
                 lastSeconds = -1; // Trigger timestamp update.
             }
 
@@ -143,53 +150,38 @@ final class ReporterThread extends Thread {
 
     // Writes the new path to System.out.  This message is not
     // overwritten by subsequent timestamp updates.
-    private void outputNewPath(QueueItem.SampleData current) {
-        String msg = abbreviatedURL(current).map(
-            shortened -> String.format("info: %s/%s",
-                pathPlaceholder(), shortened))
-            .orElseGet(() -> String.format(
-                    "info: %s", current.entry().location().uri()));
-        console.writeMessage(msg);
-    }
-
-    // Returns the URL spec for abbreviation, or null if it is not
-    // available.
-    private static String getAbbreviatedSpec(URL url) {
-        String path = url.getPath();
-        int slash = path.lastIndexOf('/');
-        if (slash >= 0 && slash != path.length() - 1)
-            return path.substring(slash + 1);
-        else if (!path.isEmpty())
-            return path;
-        else
-            return null;
-    }
-
-    // Returns the abbreviated string (by sharing the prefix) if one
-    // is available.
-    private Optional<String> abbreviatedURL(QueueItem.SampleData current) {
-        try {
-            var url = current.entry().location().uri().toURL();
-            String spec = getAbbreviatedSpec(url);
-            // Prepent "./" to avoid interpreting file names containing
-            // ':' as having a schema component.
-            if (last != null && spec != null
-                && last.entry().location().uri().resolve("./" + spec).toURL()
-                .equals(url))
-                return Optional.of(spec);
-        } catch (MalformedURLException e) {
-            // Fallthrough.
+    private void outputNewPath(PlaylistEntry current)
+        throws InterruptedException {
+        int currentNr = current.index();
+        // Check if this entry matches the previous entry.
+        if (last != null && last.entry().location().hasSameFolder(
+                current.location())) {
+            // The matching folder means tht the folder/file split
+            // suceeded, and that this entry has a folder.
+            writeFileOnly(current);
+            return;
         }
-        return Optional.empty();
+
+        if (global.playlist.sizeGreaterThan(currentNr)) {
+            // currentNr is off by 1, as required.
+            PlaylistEntry next = global.playlist.get(currentNr);
+            if (current.location().hasSameFolder(next.location())) {
+                // See above, split succeeded.
+                console.writeMessage(
+                    "* " + current.location().prettyFolder().get());
+                writeFileOnly(current);
+                return;
+            }
+        }
+
+        // Fallback.  Not a shared folder.
+        console.writeMessage(String.format("%d. %s",
+                current.index() + 1, current.location().pretty()));
     }
 
-    // Returns the placeholder for the shortened path.  Use
-    // Unicode if possible.
-    private static String pathPlaceholder() {
-        if (Charset.defaultCharset().equals(StandardCharsets.UTF_8))
-            return "\u2026";
-        else
-            return "...";
+    private void writeFileOnly(PlaylistEntry current) {
+        console.writeMessage(String.format("%d.   %s",
+                current.index() + 1, current.location().prettyFile().get()));
     }
 
     private boolean checkForTimeChange(
