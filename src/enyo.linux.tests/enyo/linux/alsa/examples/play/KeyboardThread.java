@@ -64,6 +64,9 @@ final class KeyboardThread extends Thread {
                     return;
                 }
                 break;
+            case 'P':
+                handlePreviousFolder();
+                break;
             }
         }
     }
@@ -139,6 +142,20 @@ final class KeyboardThread extends Thread {
             }
         }
         return false;
+    }
+
+    private void handlePreviousFolder() throws InterruptedException {
+        var current = currentEntry();
+        var location = current.location();
+        var req = SkipRequest.ofBackward(current);
+        for (int i = current.index() - 1; i >= 0; --i) {
+            var e = global.playlist.get(i);
+            if (!e.location().hasSameFolder(location)) {
+                req = SkipRequest.ofBackward(e);
+                break;
+            }
+        }
+        global.skipRequest.set(req);
     }
 
     private PlaylistEntry currentEntry() throws InterruptedException {
