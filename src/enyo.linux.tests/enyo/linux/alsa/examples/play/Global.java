@@ -47,8 +47,8 @@ final class Global {
     // report underflows.
     final AtomicLong underflows = new AtomicLong();
 
-    // Error messages to be printed by the reporter thread.
-    final LinkedBlockingQueue<String> errors = new LinkedBlockingQueue<>();
+    // Messages to be printed by the reporter thread.
+    final LinkedBlockingQueue<String> messages = new LinkedBlockingQueue<>();
 
     enum State {
         // Decoding is running, so is playback.  Discovery may still

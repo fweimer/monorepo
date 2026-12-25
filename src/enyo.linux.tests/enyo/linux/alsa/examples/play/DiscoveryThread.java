@@ -63,8 +63,8 @@ final class DiscoveryThread extends Thread {
                         url, currentSeconds, decoded.format(), sampleCount);
                     currentSeconds += length;
                 } catch (FlacException e) {
-                    global.errors.add(
-                        url.toString() + ": unrecognized file format");
+                    global.messages.add(
+                        "error: " + url + ": unrecognized file format");
                     continue;
                 } finally {
                     conn.getInputStream().close();

@@ -43,7 +43,7 @@ final class ReporterThread extends Thread {
         long lastSeconds = -1;
         long lastUnderflows = 0;
 
-        LinkedBlockingQueue<String> errors = global.errors;
+        LinkedBlockingQueue<String> messages = global.messages;
 
         // Local cache of global.playlist, to avoid volatile
         // reads.
@@ -56,12 +56,12 @@ final class ReporterThread extends Thread {
                 try {
                     // Hopefully a 100 ms delay results in fairly
                     // smooth updates.
-                    error = errors.poll(100, TimeUnit.MILLISECONDS);
+                    error = messages.poll(100, TimeUnit.MILLISECONDS);
                 } catch (InterruptedException e) {
                     break;
                 }
                 if (error != null) {
-                    console.writeMessage("error: " + error);
+                    console.writeMessage(error);
                     lastSeconds = -1; // Trigger timestamp update.
                 }
             }
