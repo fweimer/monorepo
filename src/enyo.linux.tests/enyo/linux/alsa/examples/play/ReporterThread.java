@@ -98,6 +98,16 @@ final class ReporterThread extends Thread {
             if (console.supportsProgress()
                 && checkForTimeChange(current, totalSeconds0)) {
                 stringBuilder.delete(0, stringBuilder.length());
+                boolean playListIncomplete = !global.playlist.isFrozen();
+
+                stringBuilder.append('[');
+                stringBuilder.append(current.entry().index() + 1);
+                stringBuilder.append('/');
+                stringBuilder.append(global.playlist.partialSize());
+                if (playListIncomplete)
+                    stringBuilder.append('+');
+                stringBuilder.append("] ");
+
                 appendMS(currentSeconds);
                 stringBuilder.append(" of ");
                 appendMS(totalSeconds);
@@ -107,10 +117,12 @@ final class ReporterThread extends Thread {
                 appendMS(fullCurrentSeconds);
                 stringBuilder.append(" of ");
                 appendMS(fullTotalSeconds);
-                if (!global.playlist.isFrozen())
+                if (playListIncomplete)
                     stringBuilder.append('+');
                 stringBuilder.append(" (");
                 appendMS(fullRemainingSeconds);
+                if (playListIncomplete)
+                    stringBuilder.append('+');
                 stringBuilder.append(')');
                 console.writeProgress(stringBuilder);
             }
