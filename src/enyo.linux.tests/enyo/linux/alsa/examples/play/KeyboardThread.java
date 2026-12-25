@@ -52,6 +52,9 @@ final class KeyboardThread extends Thread {
                     player.queue.put(QueueItem.MARKER_END);
                 }
                 return;
+            case 'L':
+                handleShowPlaylist();
+                break;
             case 'n':
                 player.skipForward(currentPlaylistIndex() + 1);
                 break;
@@ -65,5 +68,13 @@ final class KeyboardThread extends Thread {
         if (item == null)
             return 0;
         return item.entry().index();
+    }
+
+    private void handleShowPlaylist() throws InterruptedException {
+        var playlist = global.playlist;
+        for (int i = 0; playlist.sizeGreaterThan(i); ++i) {
+            var e = playlist.get(i);
+            global.messages.add(String.format("%d. %s", i, e.url()));
+        }
     }
 }
