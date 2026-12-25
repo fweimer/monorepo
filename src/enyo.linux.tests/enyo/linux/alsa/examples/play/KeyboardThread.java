@@ -133,7 +133,8 @@ final class KeyboardThread extends Thread {
              ++i) {
             var e = global.playlist.get(i);
             if (!e.location().hasSameFolder(location)) {
-                global.skipRequest.set(SkipRequest.ofForward(e));
+                // NB: Use backwards to trigger a queue reset.
+                global.skipRequest.set(SkipRequest.ofBackward(e));
                 return true;
             }
         }
