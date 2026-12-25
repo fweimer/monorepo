@@ -42,21 +42,13 @@ final class Global {
     // Messages to be printed by the reporter thread.
     final LinkedBlockingQueue<String> messages = new LinkedBlockingQueue<>();
 
-    enum State {
-        // Decoding is running, so is playback.  Discovery may still
-        // be in progress.
-        RUNNING,
-        // Decoding has completed.  Playback is running.  Discovery
-        // must have completed, otherwise there would be more to decode.
-        // The transition from RUNNING to EXITING is triggered by the
-        // main/decoder thread.
-        EXITING,
-        // The user has requested termination.  This transition is
-        // triggered by the keyboard thread.
-        QUITTING;
-    };
-    final AtomicReference<State> state =
-        new AtomicReference<>(State.RUNNING);
-
+    // For the pending skip request that is handled by the player thread.
+    // Set by the keyboard thread.
     final AtomicReference<SkipRequest> skipRequest = new AtomicReference<>();
+
+    // For skip requests that need a queue reset.  The player thread
+    // enqueues a queue-resetting skip request here and waits until
+    // it sees QueueItem.MARKER_SKIP on its queue.
+    final LinkedBlockingQueue<ResetRequest> resetRequests =
+        new LinkedBlockingQueue<>();
 }

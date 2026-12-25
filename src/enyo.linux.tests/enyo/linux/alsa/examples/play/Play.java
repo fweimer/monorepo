@@ -59,21 +59,53 @@ public final class Play {
         ReporterThread reporter = new ReporterThread(global, player);
         reporter.start();
 
+        long offsetInSeconds = playlist.offsetInSeconds();
+
         try {
-            var thr = new DecoderThread(
-                global, player, playlist.offsetInSeconds());
-            thr.start();
-            thr.join();
-            if (player.exception == null) {
-                var s = global.state.compareAndExchange(
-                    Global.State.RUNNING, Global.State.EXITING);
-                // If QUITTING, clear the queue to exit more quickly.
-                if (s == Global.State.QUITTING)
-                    player.queue.clear();
-                player.queue.put(QueueItem.MARKER_END);
+            RESETS: while (true) {
+                var thr = new DecoderThread(
+                    global, player, offsetInSeconds);
+                thr.start();
+
+                while (true) {
+                    switch (global.resetRequests.take()) {
+                    case SkipRequest request:
+                        offsetInSeconds = (long) (
+                            request.entry().playlistSecondsOffset()
+                            + request.offsetInSeconds());
+                        if (thr != null) {
+                            thr.interrupt();
+                            thr.join();
+                        }
+                        player.queue.put(QueueItem.MARKER_SKIP);
+                        continue RESETS;
+                    case ResetRequest.Marker m:
+                        switch (m) {
+                        case null -> new NullPointerException();
+                        case ResetRequest.Marker.QUIT -> {
+                            if (thr != null) {
+                                thr.interrupt();
+                                thr.join();
+                            }
+                            // Throw away the player queue, to speed
+                            // up exiting.
+                            player.queue.clear();
+                            player.queue.put(QueueItem.MARKER_END);
+                        }
+                        case ResetRequest.Marker.DECODER_DONE -> {
+                            thr.join();
+                            thr = null;
+                            player.queue.put(QueueItem.MARKER_END);
+                        }
+                        case ResetRequest.Marker.PLAYER_DONE -> {
+                            player.join();
+                            break RESETS;
+                        }
+                        }
+                    }
+                }
             }
-            // This may block in the EXITING state.
-            player.join();
+
             {
                 Throwable exc = player.exception;
                 if (exc != null) {

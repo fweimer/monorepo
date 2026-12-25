@@ -46,11 +46,17 @@ final class KeyboardThread extends Thread {
             case 'f':
                 handleForward();
                 break;
+            case 'b':
+                handleBackwards();
+                break;
             case 'n':
                 if (!handleNext()) {
                     handleQuit();
                     return;
                 }
+                break;
+            case 'p':
+                handlePrevious();
                 break;
             case 'N':
                 if (!handleNextFolder()) {
@@ -71,17 +77,7 @@ final class KeyboardThread extends Thread {
     }
 
     private void handleQuit() throws InterruptedException {
-        var s = global.state.compareAndExchange(
-            Global.State.RUNNING, Global.State.QUITTING);
-        // If RUNNING, let the main thread handle clearing the queue.
-        // If we clear the queue here, the player thread might
-        // suddenly jump forward to newly submitted sample data.
-        if (s == Global.State.EXITING) {
-            // The main thread is waiting for the player thread to
-            // exit.  Clear the queue and post the marker to trigger that.
-            player.queue.clear();
-            player.queue.put(QueueItem.MARKER_END);
-        }
+        global.resetRequests.put(ResetRequest.Marker.QUIT);
     }
 
     private void handleShowPlaylist() throws InterruptedException {
@@ -101,14 +97,32 @@ final class KeyboardThread extends Thread {
             .normalize(global));
     }
 
+    private void handleBackwards() throws InterruptedException {
+        var current = currentEntryAsSkipRequest();
+        global.skipRequest.set(current.withOffsetInSeconds(
+                current.offsetInSeconds() - 5.0)
+            .normalize(global));
+    }
+
     private boolean handleNext() throws InterruptedException {
         int index = currentEntry().index() + 1;
         if (global.playlist.sizeGreaterThan(index)) {
             global.skipRequest.set(new SkipRequest(
-                    global.playlist.get(index)));
+                    global.playlist.get(index), 0.0, false));
             return true;
         }
         return false;
+    }
+
+    private void handlePrevious() throws InterruptedException {
+        var current = currentEntryAsSkipRequest();
+        SkipRequest req;
+        if (current.offsetInSeconds() < 1.0 && current.entry().index() > 0)
+            req = SkipRequest.ofBackward(
+                global.playlist.get(current.entry().index() - 1));
+        else
+            req = current.withOffsetInSeconds(0.0);
+        global.skipRequest.set(req);
     }
 
     private boolean handleNextFolder() throws InterruptedException {
@@ -119,7 +133,7 @@ final class KeyboardThread extends Thread {
              ++i) {
             var e = global.playlist.get(i);
             if (!e.location().hasSameFolder(location)) {
-                global.skipRequest.set(new SkipRequest(e));
+                global.skipRequest.set(SkipRequest.ofForward(e));
                 return true;
             }
         }
@@ -138,6 +152,6 @@ final class KeyboardThread extends Thread {
         var current = player.current;
         if (current != null)
             return SkipRequest.of(current);
-        return new SkipRequest(global.playlist.get(0));
+        return SkipRequest.ofForward(global.playlist.get(0));
     }
 }

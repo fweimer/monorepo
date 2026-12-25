@@ -44,13 +44,14 @@ final class DecoderThread extends Thread {
                 continue;
             play(global, player, entry,
                 skipSeconds - entry.playlistSecondsOffset());
-            if (global.state.getOpaque() != Global.State.RUNNING)
+            if (isInterrupted())
                 break;
         }
+        global.resetRequests.put(ResetRequest.Marker.DECODER_DONE);
     }
 
     // Returns the new total sample count.
-    private static void play(Global global, PlayerThread thread,
+    private void play(Global global, PlayerThread thread,
         PlaylistEntry entry0, double skipSeconds)
         throws IOException, InterruptedException {
         try (var decoded0 = DecodedStream.open(entry0.location().uri())) {
@@ -81,7 +82,7 @@ final class DecoderThread extends Thread {
                 byteCount = 0;
 
             byte[] blob = new byte[QueueItem.SampleData.SIZE];
-            while (global.state.getOpaque() == Global.State.RUNNING) {
+            while (!isInterrupted()) {
                 var buffer = decoded.in().fillBuffer(0);
                 if (!buffer.hasRemaining()) {
                     break;

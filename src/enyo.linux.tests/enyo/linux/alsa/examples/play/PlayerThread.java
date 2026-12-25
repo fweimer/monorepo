@@ -86,7 +86,15 @@ final class PlayerThread extends Thread {
                     var skipRequest = global.skipRequest.getOpaque();
                     if (skipRequest != null) {
                         current = skipRequest;
-                        if (item.entry().index() < skipRequest.entry().index())
+                        if (pcmFormat != null) {
+                            drain(buffer);
+                            pcmFormat = null;
+                        }
+                        if (skipRequest.queueReset()) {
+                            handleQueueReset(skipRequest);
+                            continue;
+                        } else if (item.entry().index()
+                            < skipRequest.entry().index())
                             continue;
                         if (item.entry() == skipRequest.entry()) {
                             long sample = (long) (skipRequest.offsetInSeconds()
@@ -143,9 +151,14 @@ final class PlayerThread extends Thread {
             // Exit this thread.
         } catch (Throwable e) {
             exception = e;
+        } finally {
+            // Wake up the main thread.
+            try {
+                global.resetRequests.put(ResetRequest.Marker.PLAYER_DONE);
+            } catch (InterruptedException e) {
+                interrupt();
+            }
         }
-        // Wake up the producer.
-        queue.clear();
     }
 
     private void handleNonSampleData(QueueItem item) {
@@ -177,6 +190,19 @@ final class PlayerThread extends Thread {
             ctx.result().complete(tf);
         } catch (Throwable e) {
             ctx.result().completeExceptionally(e);
+        }
+    }
+
+    private void handleQueueReset(SkipRequest request)
+        throws InterruptedException {
+        queue.clear();
+        global.resetRequests.put(request);
+        while (true) {
+            var e = queue.take();
+            if (e == QueueItem.MARKER_SKIP) {
+                global.skipRequest.set(request.withoutReset());
+                return;
+            }
         }
     }
 
