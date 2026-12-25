@@ -13,7 +13,12 @@ sealed interface QueueItem {
     record MarkerEnd() implements QueueItem { }
 
     record SampleData(PlaylistEntry entry, long entrySampleOffset,
-        byte[] data) implements QueueItem {
+        byte[] data) implements QueueItem, PlayPosition {
+
+        @Override
+        public double offsetInSeconds() {
+            return (double) entrySampleOffset() / entry().format().rate();
+        }
 
         // The target size for the data array.
         static final int SIZE = 16384;

@@ -14,9 +14,9 @@ final class ReporterThread extends Thread {
 
     private final Console console = new Console();
 
-    // The queue item from the previous loop iteration.  Used to
+    // The play position from the previous loop iteration.  Used to
     // skip updates if there are no changes.
-    private QueueItem.SampleData last;
+    private PlayPosition last;
 
     // Seconds for the current playlist entry.  Used to skip
     // updates if unchanged.
@@ -82,7 +82,7 @@ final class ReporterThread extends Thread {
                 }
             }
 
-            QueueItem.SampleData current = player.current;
+            PlayPosition current = player.current;
             if (current == null) {
                 console.clearLine();
                 last = null;
@@ -91,7 +91,7 @@ final class ReporterThread extends Thread {
 
             if (current == last)
                 continue;
-            if (last == null || current.entry() != last.entry()) {
+            if (last == null || !current.entry().equals(last.entry())) {
                 outputNewPath(current.entry());
                 lastSeconds = -1; // Trigger timestamp update.
             }
@@ -185,20 +185,18 @@ final class ReporterThread extends Thread {
     }
 
     private boolean checkForTimeChange(
-        QueueItem.SampleData current, double newFullTotalSeconds0) {
+        PlayPosition current, double newFullTotalSeconds0) {
         int framesPerSecond = current.entry().format().rate();
-        long newCurrentSeconds = current.entrySampleOffset()
-            / framesPerSecond;
+        long newCurrentSeconds = (long) current.offsetInSeconds();
         long newTotalSeconds = current.entry().sampleLength()
             / framesPerSecond;
         long newRemainingSeconds =
-            (current.entry().sampleLength() - current.entrySampleOffset())
-            / framesPerSecond;
+            (long) (((double) current.entry().sampleLength() / framesPerSecond)
+                - current.offsetInSeconds());
 
         // The global timing data (across the playlist).
         double newFullCurrentSeconds0 =
-            current.entry().playlistSecondsOffset()
-            + (double) current.entrySampleOffset() / framesPerSecond;
+            current.entry().playlistSecondsOffset() + current.offsetInSeconds();
         long newFullCurrentSeconds = (long) newFullCurrentSeconds0;
         long newFullTotalSeconds = (long) newFullTotalSeconds0;
         long newFullRemainingSeconds =

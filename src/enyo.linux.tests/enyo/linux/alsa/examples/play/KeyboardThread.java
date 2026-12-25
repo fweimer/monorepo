@@ -137,7 +137,7 @@ final class KeyboardThread extends Thread {
             return pending;
         var current = player.current;
         if (current != null)
-            return new SkipRequest(current);
+            return SkipRequest.of(current);
         return new SkipRequest(global.playlist.get(0));
     }
 }

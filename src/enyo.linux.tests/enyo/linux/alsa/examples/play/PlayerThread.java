@@ -18,7 +18,7 @@ final class PlayerThread extends Thread {
     private final Global global;
     private final PCM pcm;
     final ArrayBlockingQueue<QueueItem> queue;
-    volatile QueueItem.SampleData current;
+    volatile PlayPosition current;
     volatile Throwable exception;
     boolean suppressUnderflow;
 
@@ -85,6 +85,7 @@ final class PlayerThread extends Thread {
                 {
                     var skipRequest = global.skipRequest.getOpaque();
                     if (skipRequest != null) {
+                        current = skipRequest;
                         if (item.entry().index() < skipRequest.entry().index())
                             continue;
                         if (item.entry() == skipRequest.entry()) {

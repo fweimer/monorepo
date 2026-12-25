@@ -1,13 +1,17 @@
 package enyo.linux.alsa.examples.play;
 
-record SkipRequest(PlaylistEntry entry, double offsetInSeconds) {
+record SkipRequest(PlaylistEntry entry, double offsetInSeconds)
+    implements PlayPosition {
     SkipRequest(PlaylistEntry entry) {
         this(entry, 0.0);
     }
 
-    SkipRequest(QueueItem.SampleData item) {
-        this(item.entry(),
-            (double) item.entrySampleOffset() / item.entry().format().rate());
+    static SkipRequest of(PlayPosition item) {
+        return switch (item) {
+        case SkipRequest skipRequest -> skipRequest;
+        case QueueItem.SampleData data ->
+            new SkipRequest(data.entry(), data.offsetInSeconds());
+        };
     }
 
     SkipRequest withOffsetInSeconds(double offsetInSeconds) {
