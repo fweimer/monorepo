@@ -55,19 +55,27 @@ final class Trampolines {
         MemorySegment trampoline;
 
         switch (System.getProperty("os.arch")) {
-            case "amd64":
-                // endbr64
-                // mov 8(%rsp), %eax
-                // mov %rcx, %r10
-                // syscall
-                // ret
-                // ud2
-                trampoline = syscallTrampoline(
-                    0xfa1e0ff3, 0x0824448b, 0x0fca8949, 0x0b0fc305);
-                break;
-            default:
-                throw new UnsupportedOperationException(
-                    "Unsupported os.arch:" + System.getProperty("os.arch"));
+        case "aarch64":
+            trampoline = syscallTrampoline(
+                true, // Need to call __clear_cache.
+                0xd503245f, //       bti     c
+                0x2a0603e8, //       mov     w8, w6
+                0xd4000001, //       svc     #0x0
+                0xd65f03c0); //      ret
+            break;
+        case "amd64":
+            // endbr64
+            // mov 8(%rsp), %eax
+            // mov %rcx, %r10
+            // syscall
+            // ret
+            // ud2
+            trampoline = syscallTrampoline(false,
+                0xfa1e0ff3, 0x0824448b, 0x0fca8949, 0x0b0fc305);
+            break;
+        default:
+            throw new UnsupportedOperationException(
+                "Unsupported os.arch:" + System.getProperty("os.arch"));
         }
 
         LLLLLL = syscallWrapper(trampoline);
@@ -89,11 +97,19 @@ final class Trampolines {
 
     // Create the mapping with the system call trampoline.  This needs
     // to use restricted methods to create the function pointers and
-    // to resize the returned memory segment.
+    // to resize the returned memory segment.  If needClearCache is true,
+    // call __clear_cache from libgcc_so.s.1 before
     @SuppressWarnings("restricted")
-    private static MemorySegment syscallTrampoline(int... code) {
+    private static MemorySegment syscallTrampoline(boolean needClearCache,
+        int... code) {
         var linker = Linker.nativeLinker();
         try {
+            MethodHandle clearCache;
+            if (needClearCache)
+                clearCache = getClearCache();
+            else
+                clearCache = null;
+
             var libc = linker.defaultLookup();
             var ctypes = linker.canonicalLayouts();
             var size_t = ctypes.get("size_t");
@@ -141,6 +157,10 @@ final class Trampolines {
             if (ret != 0)
                 throw new InternalError(
                     "Could not mprotect system call trampoline");
+
+            if (needClearCache)
+                clearCache.invokeExact(codeAddress, codeAddress.asSlice(size));
+
             return codeAddress;
         } catch (RuntimeException | Error e) {
             throw e;
@@ -176,5 +196,16 @@ final class Trampolines {
         Arrays.fill(inserted, 0L);
         return MethodHandles.insertArguments(
             wrapper, count, (Object[]) inserted);
+    }
+
+    @SuppressWarnings("restricted")
+    private static MethodHandle getClearCache() {
+        // No need to unload libgcc_s.so.1.
+        var libgcc_s = SymbolLookup.libraryLookup(
+            "libgcc_s.so.1", Arena.global());
+        return Linker.nativeLinker().downcallHandle(
+            libgcc_s.findOrThrow("__clear_cache"),
+            FunctionDescriptor.ofVoid(
+                ValueLayout.ADDRESS, ValueLayout.ADDRESS));
     }
 }
